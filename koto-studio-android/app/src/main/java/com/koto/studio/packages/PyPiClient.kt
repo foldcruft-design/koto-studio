@@ -71,7 +71,7 @@ object PyPiClient {
                 pureWheel != null ->
                     PackageCompatibility.PURE_PYTHON_RUNTIME_OK to "Pure-Python wheel (py3-none-any): можно установить прямо сейчас в изолированную папку проекта."
                 normalized in NATIVE_ARM64_PACKAGES ->
-                    PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "Содержит нативные C/C++ расширения. Для Android ARM64 включите install("$normalized") в app/build.gradle.kts (Chaquopy)."
+                    PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "Содержит нативные C/C++ расширения. Для Android ARM64 включите install(\"$normalized\") в app/build.gradle.kts (Chaquopy)."
                 else ->
                     PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "На PyPI не найден совместимый pure-Python wheel (none-any). Требуется ARM64 wheel на этапе сборки."
             }
