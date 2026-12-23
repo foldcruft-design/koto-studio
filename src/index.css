@@ -1,0 +1,219 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, .amoled, .amoled *));
+
+@theme {
+  --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  --koto-bg: #f4f6f8;
+  --koto-bg-elevated: #ffffff;
+  --koto-surface: #ebeff3;
+  --koto-surface-hover: #e2e7ed;
+  --koto-editor-bg: #ffffff;
+  --koto-editor-gutter: #f8f9fb;
+  --koto-editor-active-line: #f0f3f7;
+  --koto-glass: rgba(255, 255, 255, 0.82);
+  --koto-border: rgba(15, 23, 42, 0.11);
+  --koto-border-strong: rgba(15, 23, 42, 0.22);
+  --koto-text: #111316;
+  --koto-text-muted: #525c6b;
+  --koto-text-subtle: #687385;
+  --koto-accent: #222730;
+  --koto-accent-fg: #f4f6f8;
+  --koto-silver: #5c6675;
+  --koto-error: #c22e35;
+  --koto-error-bg: rgba(194, 46, 53, 0.08);
+  --koto-warn: #a66208;
+  --koto-warn-bg: rgba(166, 98, 8, 0.09);
+  --koto-ok: #1a7a47;
+  --koto-ok-bg: rgba(26, 122, 71, 0.09);
+
+  /* Syntax highlighting - Light */
+  --syn-keyword: #1e40af;
+  --syn-type: #0f6b6e;
+  --syn-string: #1a6e3e;
+  --syn-number: #9a4a12;
+  --syn-comment: #6e7887;
+  --syn-func: #2c4a8a;
+  --syn-annotation: #8a560f;
+  --syn-operator: #4b5563;
+  --syn-punct: #647082;
+  --syn-tag: #1e40af;
+  --syn-attr: #0f6b6e;
+}
+
+.dark {
+  --koto-bg: #0c0e11;
+  --koto-bg-elevated: #14171c;
+  --koto-surface: #1b1f26;
+  --koto-surface-hover: #242a33;
+  --koto-editor-bg: #0f1115;
+  --koto-editor-gutter: #0c0e11;
+  --koto-editor-active-line: #171b22;
+  --koto-glass: rgba(18, 21, 26, 0.78);
+  --koto-border: rgba(226, 232, 240, 0.11);
+  --koto-border-strong: rgba(226, 232, 240, 0.22);
+  --koto-text: #eef1f5;
+  --koto-text-muted: #9aa4b2;
+  --koto-text-subtle: #788394;
+  --koto-accent: #d8dee8;
+  --koto-accent-fg: #0c0e11;
+  --koto-silver: #c2cad6;
+  --koto-error: #ef6b73;
+  --koto-error-bg: rgba(239, 107, 115, 0.12);
+  --koto-warn: #e5b567;
+  --koto-warn-bg: rgba(229, 181, 103, 0.12);
+  --koto-ok: #79c998;
+  --koto-ok-bg: rgba(121, 201, 152, 0.12);
+
+  /* Syntax highlighting - Koto Graphite Dark */
+  --syn-keyword: #c8d6ee;
+  --syn-type: #94b8c8;
+  --syn-string: #a7c9a1;
+  --syn-number: #d8b58b;
+  --syn-comment: #667080;
+  --syn-func: #b9cde6;
+  --syn-annotation: #d6bc8c;
+  --syn-operator: #9aa6b8;
+  --syn-punct: #7d8797;
+  --syn-tag: #9ebbd4;
+  --syn-attr: #c0cddf;
+}
+
+.amoled {
+  --koto-bg: #000000;
+  --koto-bg-elevated: #08090b;
+  --koto-surface: #111317;
+  --koto-surface-hover: #1a1e24;
+  --koto-editor-bg: #000000;
+  --koto-editor-gutter: #000000;
+  --koto-editor-active-line: #0d0f13;
+  --koto-glass: rgba(8, 9, 11, 0.84);
+  --koto-border: rgba(226, 232, 240, 0.13);
+  --koto-border-strong: rgba(226, 232, 240, 0.25);
+  --koto-text: #f2f5f8;
+  --koto-text-muted: #9aa4b2;
+  --koto-text-subtle: #788394;
+  --koto-accent: #e4e9f0;
+  --koto-accent-fg: #000000;
+  --koto-silver: #cfd6e0;
+  --koto-error: #f2747c;
+  --koto-error-bg: rgba(242, 116, 124, 0.14);
+  --koto-warn: #ebc074;
+  --koto-warn-bg: rgba(235, 192, 116, 0.14);
+  --koto-ok: #84d1a3;
+  --koto-ok-bg: rgba(132, 209, 163, 0.14);
+
+  /* Syntax highlighting - AMOLED */
+  --syn-keyword: #d4e0f4;
+  --syn-type: #9fc3d4;
+  --syn-string: #afd1a8;
+  --syn-number: #e0bf96;
+  --syn-comment: #6e7888;
+  --syn-func: #c2d6ef;
+  --syn-annotation: #e0c696;
+  --syn-operator: #a6b2c4;
+  --syn-punct: #838d9e;
+  --syn-tag: #a6c3dc;
+  --syn-attr: #c8d5e7;
+}
+
+.scheme-nord {
+  --syn-keyword: #81a1c1;
+  --syn-type: #8fbcbb;
+  --syn-string: #a3be8c;
+  --syn-number: #d08770;
+  --syn-comment: #6a768a;
+  --syn-func: #88c0d0;
+  --syn-annotation: #ebcb8b;
+  --syn-operator: #81a1c1;
+  --syn-punct: #8a95a5;
+  --syn-tag: #81a1c1;
+  --syn-attr: #8fbcbb;
+}
+
+.scheme-minimal {
+  --syn-keyword: #d8dee8;
+  --syn-type: #b6c0cf;
+  --syn-string: #9aa7b8;
+  --syn-number: #c6d0de;
+  --syn-comment: #5e6673;
+  --syn-func: #e6ebf2;
+  --syn-annotation: #aeb9c8;
+  --syn-operator: #8c96a6;
+  --syn-punct: #707988;
+  --syn-tag: #cfd7e3;
+  --syn-attr: #aeb9c8;
+}
+
+:root .scheme-minimal {
+  --syn-keyword: #111316;
+  --syn-type: #333b48;
+  --syn-string: #4b5563;
+  --syn-number: #2c3440;
+  --syn-comment: #7b8594;
+  --syn-func: #171c24;
+  --syn-annotation: #3f4857;
+  --syn-operator: #525c6b;
+  --syn-punct: #687385;
+  --syn-tag: #111316;
+  --syn-attr: #3f4857;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: var(--koto-bg);
+    color: var(--koto-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    border-color: var(--koto-border);
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    &:focus-visible {
+      outline: 2px solid var(--koto-silver);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.koto-glass {
+  background-color: var(--koto-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.koto-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--koto-border-strong) transparent;
+}
+.koto-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.koto-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.koto-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--koto-border-strong);
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

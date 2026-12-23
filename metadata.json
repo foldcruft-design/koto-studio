@@ -1,0 +1,6 @@
+{
+  "name": "Koto Studio",
+  "description": "Standalone native Android mobile IDE project builder (Kotlin + Jetpack Compose + Material 3) with downloadable Koto-Studio-0.1.zip, GitHub Actions CI/CD, and interactive workspace preview.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

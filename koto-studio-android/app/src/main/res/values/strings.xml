@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Koto Studio</string>
+    <string name="app_tagline">Мобильная IDE для Android</string>
+    <string name="cd_back">Назад</string>
+    <string name="cd_menu">Меню</string>
+    <string name="cd_search">Поиск</string>
+    <string name="cd_settings">Настройки</string>
+    <string name="cd_save">Сохранить файл</string>
+    <string name="cd_preview">Предпросмотр веб-проекта</string>
+    <string name="cd_files_drawer">Дерево файлов</string>
+</resources>

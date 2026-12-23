@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist Koto geometric mark in brushed silver -->
+    <path
+        android:fillColor="#E4E8EE"
+        android:pathData="M34,28h9v23l21,-23h12L52,54l25,26H64L43,57v23h-9z" />
+    <path
+        android:fillColor="#8E98A8"
+        android:pathData="M30,84h48v2H30z" />
+</vector>
