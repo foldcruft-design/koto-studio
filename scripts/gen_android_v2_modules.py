@@ -112,6 +112,9 @@ import com.chaquo.python.android.AndroidPlatform
 import com.koto.studio.domain.model.ConsoleEntry
 import com.koto.studio.domain.model.ConsoleStreamType
 import com.koto.studio.domain.model.RunState
+import com.koto.studio.preview.KOTO_TURTLE_PREFIX
+import com.koto.studio.preview.TurtleCommand
+import com.koto.studio.preview.TurtleCommandParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -165,7 +168,8 @@ class PythonExecutionSink(
 /**
  * Real embedded CPython 3.12 runtime powered by Chaquopy (ARM64 + x86_64).
  * Zero regex simulation: executes real .py files with real stdout, stderr,
- * interactive input(), multi-file imports, UTF-8, argv, cwd, traceback, and stop/restart.
+ * interactive input(), multi-file imports, UTF-8, argv, cwd, env vars, traceback,
+ * Turtle Canvas command stream, and stop/restart.
  */
 class PythonRuntimeManager(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -175,12 +179,16 @@ class PythonRuntimeManager(private val context: Context) {
     private var activeJob: Job? = null
     private var lastRequest: Triple<File, File, List<String>>? = null
     private var lastSitePackages: File? = null
+    private var lastEnvVars: Map<String, String> = emptyMap()
 
     private val _state = MutableStateFlow(RunState.IDLE)
     val state: StateFlow<RunState> = _state.asStateFlow()
 
     private val _console = MutableStateFlow<List<ConsoleEntry>>(emptyList())
     val console: StateFlow<List<ConsoleEntry>> = _console.asStateFlow()
+
+    private val _turtleCommands = MutableStateFlow<List<TurtleCommand>>(emptyList())
+    val turtleCommands: StateFlow<List<TurtleCommand>> = _turtleCommands.asStateFlow()
 
     private val _pendingPrompt = MutableStateFlow<String?>(null)
     val pendingPrompt: StateFlow<String?> = _pendingPrompt.asStateFlow()
@@ -209,15 +217,18 @@ class PythonRuntimeManager(private val context: Context) {
         scriptFile: File,
         workingDir: File,
         sitePackagesDir: File?,
-        arguments: List<String>
+        arguments: List<String>,
+        envVars: Map<String, String> = emptyMap()
     ) {
         stop()
         lastRequest = Triple(scriptFile, workingDir, arguments)
         lastSitePackages = sitePackagesDir
+        lastEnvVars = envVars
         cancelled.set(false)
         inputQueue.clear()
         _pendingPrompt.value = null
         _lastExitCode.value = null
+        _turtleCommands.value = emptyList()
 
         if (!scriptFile.exists()) {
             append(ConsoleStreamType.STDERR, "Файл не найден: ${scriptFile.absolutePath}\\n")
@@ -228,15 +239,44 @@ class PythonRuntimeManager(private val context: Context) {
         _state.value = RunState.STARTING
         append(
             ConsoleStreamType.SYSTEM,
-            "▶ Запуск: ${scriptFile.name}${if (arguments.isNotEmpty()) " " + arguments.joinToString(" ") else ""}\\n"
+            "[Run] ${scriptFile.name}${if (arguments.isNotEmpty()) " " + arguments.joinToString(" ") else ""}\\n"
         )
 
+        val stdoutBuffer = StringBuilder()
         activeJob = scope.launch {
             _state.value = RunState.RUNNING
             val sink = PythonExecutionSink(
                 cancelled = cancelled,
                 inputQueue = inputQueue,
-                onStdoutCallback = { text -> append(ConsoleStreamType.STDOUT, text) },
+                onStdoutCallback = { text ->
+                    synchronized(stdoutBuffer) {
+                        stdoutBuffer.append(text)
+                        while (true) {
+                            val nl = stdoutBuffer.indexOf("\\n")
+                            if (nl < 0) break
+                            val line = stdoutBuffer.substring(0, nl)
+                            stdoutBuffer.delete(0, nl + 1)
+                            if (line.startsWith(KOTO_TURTLE_PREFIX)) {
+                                val cmd = TurtleCommandParser.parseLine(line)
+                                if (cmd != null) {
+                                    if (cmd.op == "clear") {
+                                        _turtleCommands.value = emptyList()
+                                    } else {
+                                        _turtleCommands.update { (it + cmd).takeLast(5000) }
+                                    }
+                                }
+                            } else {
+                                append(ConsoleStreamType.STDOUT, line + "\\n")
+                            }
+                        }
+                        val pending = stdoutBuffer.toString()
+                        val mightBeTurtle = pending.startsWith(KOTO_TURTLE_PREFIX) || KOTO_TURTLE_PREFIX.startsWith(pending)
+                        if (pending.isNotEmpty() && !mightBeTurtle) {
+                            append(ConsoleStreamType.STDOUT, pending)
+                            stdoutBuffer.clear()
+                        }
+                    }
+                },
                 onStderrCallback = { text -> append(ConsoleStreamType.STDERR, text) },
                 onWaitingInputCallback = { prompt ->
                     _pendingPrompt.value = prompt
@@ -248,13 +288,16 @@ class PythonRuntimeManager(private val context: Context) {
                 val runner = py.getModule("koto_runner")
                 val pyArgs = py.builtins.callAttr("list")
                 arguments.forEach { pyArgs.callAttr("append", it) }
+                val pyEnv = py.builtins.callAttr("dict")
+                envVars.forEach { (k, v) -> pyEnv.callAttr("__setitem__", k, v) }
                 val res = runner.callAttr(
                     "run_script",
                     scriptFile.absolutePath,
                     workingDir.absolutePath,
                     sitePackagesDir?.absolutePath ?: "",
                     pyArgs,
-                    sink
+                    sink,
+                    pyEnv
                 )
                 res.toInt()
             } catch (t: Throwable) {
@@ -295,7 +338,11 @@ class PythonRuntimeManager(private val context: Context) {
 
     fun restart() {
         val req = lastRequest ?: return
-        runScript(req.first, req.second, lastSitePackages, req.third)
+        runScript(req.first, req.second, lastSitePackages, req.third, lastEnvVars)
+    }
+
+    fun clearTurtleCommands() {
+        _turtleCommands.value = emptyList()
     }
 
     fun clearConsole() {
@@ -447,7 +494,7 @@ class RunManager(
         return result
     }
 
-    fun execute(projectDir: File, config: RunConfiguration): RunDispatchResult {
+    fun execute(projectDir: File, config: RunConfiguration, envVars: Map<String, String> = emptyMap()): RunDispatchResult {
         val language = LanguageDetector.detectFromFileName(config.entryRelativePath)
         return when (resolveRuntime(language)) {
             RuntimeKind.PYTHON_CHAQUOPY -> {
@@ -462,12 +509,16 @@ class RunManager(
                     scriptFile = entryFile,
                     workingDir = cwd,
                     sitePackagesDir = sitePackages,
-                    arguments = parseArguments(config.arguments)
+                    arguments = parseArguments(config.arguments),
+                    envVars = envVars
                 )
                 RunDispatchResult.StartedPython
             }
             RuntimeKind.WEB_PREVIEW -> {
-                val entry = if (config.entryRelativePath.endsWith(".html", ignoreCase = true)) {
+                val entry = if (config.entryRelativePath.endsWith(".html", ignoreCase = true) ||
+                    config.entryRelativePath.endsWith(".svg", ignoreCase = true) ||
+                    config.entryRelativePath.endsWith(".md", ignoreCase = true)
+                ) {
                     config.entryRelativePath
                 } else {
                     "index.html"
@@ -475,21 +526,31 @@ class RunManager(
                 RunDispatchResult.OpenWebPreview(entry)
             }
             RuntimeKind.UNAVAILABLE -> {
-                val needed = when (language) {
-                    CodeLanguage.KOTLIN -> "Компилятор Kotlin/JVM (kotlinc + ART/DEX) — недоступен внутри APK 0.2; собирайте через Gradle на ПК или GitHub Actions."
-                    CodeLanguage.JAVA -> "JDK (javac + dx/d8) — недоступен внутри APK 0.2; используйте Gradle/CI."
-                    CodeLanguage.C, CodeLanguage.CPP -> "Clang/LLVM NDK toolchain для ARM64 — не встроен в APK 0.2."
-                    CodeLanguage.RUST -> "Rust (cargo/rustc aarch64-linux-android) — не встроен в APK 0.2."
-                    CodeLanguage.GO -> "Go compiler (GOOS=android GOARCH=arm64) — не встроен в APK 0.2."
-                    CodeLanguage.TYPESCRIPT -> "Node.js + tsc — не встроены в APK 0.2."
-                    CodeLanguage.PHP -> "PHP CLI ARM64 — не встроен в APK 0.2."
-                    CodeLanguage.BASH -> "Shell/Termux окружение — системный запуск произвольных скриптов ограничен Android."
-                    else -> "Среда исполнения для ${language.displayName} не встроена в Koto Studio 0.2."
-                }
-                pythonRuntime.appendBuildMessage("[Run] ${language.displayName}: $needed\\n")
-                RunDispatchResult.MissingRuntime(language, needed)
+                val cap = LanguageProviderRegistry.forLanguage(language)
+                pythonRuntime.appendBuildMessage("[Run] ${cap.displayName}: ${cap.limitationNote}\\n")
+                RunDispatchResult.MissingRuntime(language, cap.limitationNote)
             }
         }
+    }
+
+    fun executeV2(
+        projectId: String,
+        projectDir: File,
+        config: RunConfigurationV2,
+        activeRelativePath: String?
+    ): RunDispatchResult {
+        val effective = when (config.mode) {
+            RunTargetMode.CURRENT_FILE -> activeRelativePath?.takeIf { it.isNotBlank() } ?: config.entryRelativePath
+            RunTargetMode.ENTRY_FILE -> config.entryRelativePath.ifBlank { activeRelativePath.orEmpty() }
+        }
+        val legacy = RunConfiguration(
+            projectId = projectId,
+            entryRelativePath = effective,
+            arguments = config.arguments,
+            workingDirectoryRelative = config.workingDirectoryRelative,
+            runtimeKind = resolveRuntime(LanguageDetector.detectFromFileName(effective))
+        )
+        return execute(projectDir, legacy, config.envVars)
     }
 }
 """,
@@ -559,6 +620,23 @@ object PyPiClient {
             val normalized = RequirementsParser.normalizeName(rawName)
             require(normalized.isNotEmpty()) { "Введите имя пакета" }
 
+            val stdlib = StdlibClassifier.classify(rawName)
+            if (stdlib != null) {
+                return@runAppCatching PyPiPackageInfo(
+                    name = stdlib.name,
+                    latestVersion = "stdlib (Python 3.12)",
+                    summary = stdlib.description,
+                    compatibility = PackageCompatibility.BUNDLED_IN_APK,
+                    compatibilityNote = if (stdlib.hasTurtleCanvasShim) {
+                        "Стандартный модуль (Tk недоступен на Android). В Koto Studio работает встроенный Turtle Canvas."
+                    } else if (stdlib.requiresTkGui) {
+                        "Требуется Tcl/Tk GUI — не поддерживается на Android и не устанавливается через PyPI."
+                    } else {
+                        "Встроен в стандартную библиотеку Python 3.12 — установка не требуется."
+                    }
+                )
+            }
+
             val endpoint = if (requestedVersion.isNullOrBlank()) {
                 "https://pypi.org/pypi/$normalized/json"
             } else {
@@ -596,13 +674,13 @@ object PyPiClient {
 
             val (compatibility, note) = when {
                 normalized in BUNDLED_IN_APK ->
-                    PackageCompatibility.BUNDLED_IN_APK to "Уже встроен в APK через Chaquopy 17.2 (ARM64)."
+                    PackageCompatibility.BUNDLED_IN_APK to "Уже встроен в APK (Chaquopy 17.2)."
                 pureWheel != null ->
-                    PackageCompatibility.PURE_PYTHON_RUNTIME_OK to "Pure-Python wheel (py3-none-any): можно установить прямо сейчас в изолированную папку проекта."
+                    PackageCompatibility.PURE_PYTHON_RUNTIME_OK to "Совместим: pure-Python wheel (устанавливается напрямую в проект)."
                 normalized in NATIVE_ARM64_PACKAGES ->
-                    PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "Содержит нативные C/C++ расширения. Для Android ARM64 включите install(\\\"$normalized\\\") в app/build.gradle.kts (Chaquopy)."
+                    PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "Требуется нативная ARM64 сборка (C/C++). Нельзя установить как pure-Python wheel во время работы."
                 else ->
-                    PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "На PyPI не найден совместимый pure-Python wheel (none-any). Требуется ARM64 wheel на этапе сборки."
+                    PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "Совместимый pure-Python wheel не найден на PyPI."
             }
 
             PyPiPackageInfo(
@@ -840,7 +918,9 @@ import java.io.File
  * Coordinates real PyPI lookup, recursive pure-Python wheel installation, upgrades,
  * uninstall, and requirements.txt installation for a specific project directory.
  */
-class PackageManagerController {
+class PackageManagerController(
+    private val historyStore: InstallHistoryStore = InstallHistoryStore()
+) {
     suspend fun search(query: String): AppResult<PyPiPackageInfo> =
         withContext(Dispatchers.IO) { PyPiClient.fetchPackage(query.trim()) }
 
@@ -851,6 +931,18 @@ class PackageManagerController {
         onProgress: (PackageOperationState) -> Unit,
         visited: MutableSet<String> = mutableSetOf()
     ): AppResult<InstalledPackageRecord> = withContext(Dispatchers.IO) {
+        val stdlib = StdlibClassifier.classify(packageName)
+        if (stdlib != null) {
+            historyStore.record(projectDir, stdlib.name, "stdlib", PackageHistoryAction.STDLIB_INFO, stdlib.description)
+            val msg = if (stdlib.hasTurtleCanvasShim) {
+                "turtle — модуль stdlib (Tk не поддерживается на Android). Используйте встроенный Turtle Canvas."
+            } else {
+                "${stdlib.name} входит в стандартную библиотеку Python 3.12 и не требует установки с PyPI."
+            }
+            onProgress(PackageOperationState(false, stdlib.name, "Встроенный модуль", 100, lastLog = msg))
+            return@withContext AppResult.Failure(msg)
+        }
+
         val normalized = RequirementsParser.normalizeName(packageName)
         if (!visited.add(normalized)) {
             return@withContext AppResult.Failure("Циклическая зависимость пропущена: $packageName")
@@ -858,6 +950,7 @@ class PackageManagerController {
         onProgress(PackageOperationState(true, packageName, "Запрос метаданных PyPI…", 10))
         val infoRes = PyPiClient.fetchPackage(normalized, version)
         if (infoRes is AppResult.Failure) {
+            historyStore.record(projectDir, packageName, version.orEmpty(), PackageHistoryAction.ERROR, infoRes.message)
             onProgress(PackageOperationState(false, packageName, "Ошибка", 0, lastError = infoRes.message))
             return@withContext infoRes
         }
@@ -870,6 +963,7 @@ class PackageManagerController {
             }
             PackageCompatibility.NATIVE_BUILD_TIME_ONLY, PackageCompatibility.UNKNOWN -> {
                 val msg = "${info.name}: ${info.compatibilityNote}"
+                historyStore.record(projectDir, info.name, info.latestVersion, PackageHistoryAction.ERROR, msg)
                 onProgress(PackageOperationState(false, info.name, "Несовместим для runtime", 0, lastError = msg))
                 AppResult.Failure(msg)
             }
@@ -904,6 +998,13 @@ class PackageManagerController {
                         }
                     }
                     val installed = record ?: error("Не удалось сохранить пакет ${info.name}")
+                    historyStore.record(
+                        projectDir,
+                        installed.name,
+                        installed.version,
+                        PackageHistoryAction.INSTALL,
+                        "Установлено (${installed.files.size} файлов)"
+                    )
                     onProgress(
                         PackageOperationState(
                             busy = false,
@@ -916,6 +1017,7 @@ class PackageManagerController {
                     AppResult.Success(installed)
                 } catch (t: Throwable) {
                     val err = "Ошибка установки ${info.name}: ${t.message ?: t.javaClass.simpleName}"
+                    historyStore.record(projectDir, info.name, info.latestVersion, PackageHistoryAction.ERROR, err)
                     onProgress(PackageOperationState(false, info.name, "Ошибка", 0, lastError = err))
                     AppResult.Failure(err, t)
                 }
@@ -1060,6 +1162,8 @@ object TextMateManager {
         CodeLanguage.YAML -> "source.yaml"
         CodeLanguage.MARKDOWN -> "text.html.markdown"
         CodeLanguage.BASH -> "source.shell"
+        CodeLanguage.LUA -> "source.lua"
+        CodeLanguage.DOCKERFILE -> "source.dockerfile"
         CodeLanguage.JAVA, CodeLanguage.PLAIN_TEXT -> null
     }
 }

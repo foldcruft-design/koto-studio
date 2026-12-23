@@ -16,9 +16,14 @@ import com.koto.studio.data.repository.ProjectRepositoryImpl
 import com.koto.studio.data.repository.SettingsRepositoryImpl
 import com.koto.studio.filesystem.StandaloneFilesManager
 import com.koto.studio.filesystem.TrashManager
+import com.koto.studio.git.GitWorkspaceManager
+import com.koto.studio.integration.companion.CompanionWorkspaceService
+import com.koto.studio.integration.companion.LocalCompanionWorkspaceService
+import com.koto.studio.packages.InstallHistoryStore
 import com.koto.studio.packages.PackageManagerController
 import com.koto.studio.projects.ProjectManager
 import com.koto.studio.python.PythonRuntimeManager
+import com.koto.studio.runtime.RunConfigurationStore
 import com.koto.studio.runtime.RunManager
 import com.koto.studio.settings.ProjectSessionStore
 
@@ -43,7 +48,15 @@ class KotoStudioApp : Application() {
         private set
     lateinit var runManager: RunManager
         private set
+    lateinit var runConfigStore: RunConfigurationStore
+        private set
     lateinit var packageController: PackageManagerController
+        private set
+    lateinit var installHistoryStore: InstallHistoryStore
+        private set
+    lateinit var gitManager: GitWorkspaceManager
+        private set
+    lateinit var companionService: CompanionWorkspaceService
         private set
     lateinit var sessionStore: ProjectSessionStore
         private set
@@ -58,16 +71,21 @@ class KotoStudioApp : Application() {
             draftDao = database.unsavedDraftDao()
         )
         settingsRepository = SettingsRepositoryImpl(settingsDataStore)
+        gitManager = GitWorkspaceManager()
         projectManager = ProjectManager(
             context = this,
             projectRepository = projectRepository,
-            historyRepository = fileHistoryRepository
+            historyRepository = fileHistoryRepository,
+            gitManager = gitManager
         )
         trashManager = TrashManager(this)
         standaloneFilesManager = StandaloneFilesManager(this)
         pythonRuntime = PythonRuntimeManager(this)
         runManager = RunManager(pythonRuntime)
-        packageController = PackageManagerController()
+        runConfigStore = RunConfigurationStore()
+        installHistoryStore = InstallHistoryStore()
+        packageController = PackageManagerController(installHistoryStore)
+        companionService = LocalCompanionWorkspaceService()
         sessionStore = ProjectSessionStore(this)
     }
 }
@@ -115,7 +133,12 @@ class MainActivity : ComponentActivity() {
             KotoStudioTheme(
                 themeMode = effectiveMode,
                 accentColor = settings.accentColor,
-                uiDensity = settings.uiDensity
+                uiDensity = settings.uiDensity,
+                glassOpacity = settings.glassOpacity,
+                glassBlurDp = settings.glassBlurDp,
+                glassRefractionIntensity = settings.glassRefractionIntensity,
+                reducedGlassEffects = settings.reducedGlassEffects,
+                animationsEnabled = settings.animationsEnabled
             ) {
                 KotoNavHost(app = app, settings = settings)
             }
@@ -269,6 +292,8 @@ enum class CodeLanguage(
     MARKDOWN("Markdown", setOf("md", "markdown"), null, "<!--" to "-->"),
     GRADLE("Gradle", setOf("gradle"), "//", "/*" to "*/"),
     BASH("Bash", setOf("sh", "bash", "zsh"), "#", null),
+    LUA("Lua", setOf("lua"), "--", "--[[" to "]]"),
+    DOCKERFILE("Dockerfile", setOf("dockerfile"), "#", null),
     PLAIN_TEXT("Text", setOf("txt", "log"), null, null, supportsSyntaxHighlighting = false)
 }
 """,
@@ -283,15 +308,15 @@ enum class ProjectTemplateType(
     val description: String,
     val localBuildSupported: Boolean = false
 ) {
-    EMPTY("Пустой проект", "Text", "Минимальная структура с README.md"),
-    PYTHON("Python", "Python", "Скрипт main.py, requirements.txt и README.md"),
-    WEB("HTML / CSS / JS", "HTML", "Готовый веб-проект с локальным предпросмотром", localBuildSupported = true),
-    KOTLIN("Kotlin", "Kotlin", "Исходник Main.kt и конфигурация сборки"),
-    JAVA("Java", "Java", "Класс Main.java и структура src/"),
-    NODE_JS("Node.js", "JavaScript", "package.json, index.js и .gitignore"),
-    ANDROID_KOTLIN("Android Kotlin", "Kotlin", "Базовая структура Kotlin/Compose проекта"),
-    CPP("C++", "C++", "main.cpp, CMakeLists.txt и README.md"),
-    JSON("JSON", "JSON", "data.json и schema.json для конфигураций")
+    EMPTY("Пустой проект", "Polyglot", "Чистая папка проекта без шаблонного кода"),
+    PYTHON("Python", "Python", "Скрипт main.py и requirements.txt (опционально)"),
+    WEB("HTML / CSS / JS", "HTML", "Веб-проект с предпросмотром (опционально)", localBuildSupported = true),
+    KOTLIN("Kotlin", "Kotlin", "Исходник Main.kt и Gradle (опционально)"),
+    JAVA("Java", "Java", "Класс Main.java и src/ (опционально)"),
+    NODE_JS("Node.js", "JavaScript", "package.json и index.js (опционально)"),
+    ANDROID_KOTLIN("Android Kotlin", "Kotlin", "Структура Compose-проекта (опционально)"),
+    CPP("C++", "C++", "main.cpp и CMakeLists.txt (опционально)"),
+    JSON("JSON", "JSON", "data.json и schema.json (опционально)")
 }
 
 @Serializable
@@ -513,7 +538,18 @@ data class StudioSettings(
     val defaultRunArgs: String = "",
     val defaultWorkingDir: String = "",
     val highRefreshRateMode: Boolean = true,
-    val largeFileThresholdKb: Int = 512
+    val largeFileThresholdKb: Int = 512,
+    val glassOpacity: Float = 0.78f,
+    val glassBlurDp: Float = 18f,
+    val glassRefractionIntensity: Float = 0.65f,
+    val reducedGlassEffects: Boolean = false,
+    val showHiddenFiles: Boolean = false,
+    val gitAuthorName: String = "Koto Developer",
+    val gitAuthorEmail: String = "",
+    val lastOpenedProjectId: String = "",
+    val lastOpenedFilePath: String = "",
+    val autoOpenLastProject: Boolean = false,
+    val confirmDeleteToTrash: Boolean = true
 ) {
     companion object {
         const val DEFAULT_KEYBOARD_SYMBOLS = "Tab,Undo,Redo,←,→,⌫,(,),{,},[,],:,\\\",',_,#"
@@ -672,6 +708,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -727,6 +764,17 @@ class SettingsDataStore(private val context: Context) {
         val DEFAULT_WORK_DIR = stringPreferencesKey("default_working_dir")
         val HIGH_REFRESH = booleanPreferencesKey("high_refresh_rate_mode")
         val LARGE_THRESHOLD_KB = intPreferencesKey("large_file_threshold_kb")
+        val GLASS_OPACITY = floatPreferencesKey("glass_opacity")
+        val GLASS_BLUR = floatPreferencesKey("glass_blur_dp")
+        val GLASS_REFRACTION = floatPreferencesKey("glass_refraction")
+        val REDUCED_GLASS = booleanPreferencesKey("reduced_glass_effects")
+        val SHOW_HIDDEN = booleanPreferencesKey("show_hidden_files")
+        val GIT_AUTHOR_NAME = stringPreferencesKey("git_author_name")
+        val GIT_AUTHOR_EMAIL = stringPreferencesKey("git_author_email")
+        val LAST_PROJECT_ID = stringPreferencesKey("last_opened_project_id")
+        val LAST_FILE_PATH = stringPreferencesKey("last_opened_file_path")
+        val AUTO_OPEN_LAST = booleanPreferencesKey("auto_open_last_project")
+        val CONFIRM_TRASH = booleanPreferencesKey("confirm_delete_to_trash")
     }
 
     val settingsFlow: Flow<StudioSettings> = context.kotoSettingsDataStore.data.map { prefs ->
@@ -773,7 +821,18 @@ class SettingsDataStore(private val context: Context) {
             defaultRunArgs = prefs[Keys.DEFAULT_RUN_ARGS].orEmpty(),
             defaultWorkingDir = prefs[Keys.DEFAULT_WORK_DIR].orEmpty(),
             highRefreshRateMode = prefs[Keys.HIGH_REFRESH] ?: true,
-            largeFileThresholdKb = (prefs[Keys.LARGE_THRESHOLD_KB] ?: 512).coerceIn(128, 4096)
+            largeFileThresholdKb = (prefs[Keys.LARGE_THRESHOLD_KB] ?: 512).coerceIn(128, 4096),
+            glassOpacity = (prefs[Keys.GLASS_OPACITY] ?: 0.78f).coerceIn(0.45f, 0.96f),
+            glassBlurDp = (prefs[Keys.GLASS_BLUR] ?: 18f).coerceIn(0f, 30f),
+            glassRefractionIntensity = (prefs[Keys.GLASS_REFRACTION] ?: 0.65f).coerceIn(0f, 1f),
+            reducedGlassEffects = prefs[Keys.REDUCED_GLASS] ?: false,
+            showHiddenFiles = prefs[Keys.SHOW_HIDDEN] ?: false,
+            gitAuthorName = prefs[Keys.GIT_AUTHOR_NAME]?.takeIf { it.isNotBlank() } ?: "Koto Developer",
+            gitAuthorEmail = prefs[Keys.GIT_AUTHOR_EMAIL].orEmpty(),
+            lastOpenedProjectId = prefs[Keys.LAST_PROJECT_ID].orEmpty(),
+            lastOpenedFilePath = prefs[Keys.LAST_FILE_PATH].orEmpty(),
+            autoOpenLastProject = prefs[Keys.AUTO_OPEN_LAST] ?: false,
+            confirmDeleteToTrash = prefs[Keys.CONFIRM_TRASH] ?: true
         )
     }
 
@@ -815,6 +874,17 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.DEFAULT_WORK_DIR] = settings.defaultWorkingDir
             prefs[Keys.HIGH_REFRESH] = settings.highRefreshRateMode
             prefs[Keys.LARGE_THRESHOLD_KB] = settings.largeFileThresholdKb.coerceIn(128, 4096)
+            prefs[Keys.GLASS_OPACITY] = settings.glassOpacity.coerceIn(0.45f, 0.96f)
+            prefs[Keys.GLASS_BLUR] = settings.glassBlurDp.coerceIn(0f, 30f)
+            prefs[Keys.GLASS_REFRACTION] = settings.glassRefractionIntensity.coerceIn(0f, 1f)
+            prefs[Keys.REDUCED_GLASS] = settings.reducedGlassEffects
+            prefs[Keys.SHOW_HIDDEN] = settings.showHiddenFiles
+            prefs[Keys.GIT_AUTHOR_NAME] = settings.gitAuthorName
+            prefs[Keys.GIT_AUTHOR_EMAIL] = settings.gitAuthorEmail
+            prefs[Keys.LAST_PROJECT_ID] = settings.lastOpenedProjectId
+            prefs[Keys.LAST_FILE_PATH] = settings.lastOpenedFilePath
+            prefs[Keys.AUTO_OPEN_LAST] = settings.autoOpenLastProject
+            prefs[Keys.CONFIRM_TRASH] = settings.confirmDeleteToTrash
         }
     }
 }
@@ -956,7 +1026,8 @@ import com.koto.studio.domain.model.CodeLanguage
 object LanguageDetector {
     fun detectFromFileName(fileName: String): CodeLanguage {
         val lower = fileName.trim().lowercase()
-        if (lower == "dockerfile" || lower == "makefile") return CodeLanguage.BASH
+        if (lower == "dockerfile" || lower.endsWith(".dockerfile") || lower.startsWith("dockerfile.")) return CodeLanguage.DOCKERFILE
+        if (lower == "makefile") return CodeLanguage.BASH
         if (lower.endsWith(".gradle.kts")) return CodeLanguage.KOTLIN
         val dotIndex = lower.lastIndexOf('.')
         if (dotIndex < 0 || dotIndex == lower.lastIndex) return CodeLanguage.PLAIN_TEXT
@@ -1607,9 +1678,7 @@ object ProjectTemplates {
     fun generateFiles(type: ProjectTemplateType, projectName: String): Map<String, String> {
         val safeName = projectName.trim().ifEmpty { "KotoProject" }
         return when (type) {
-            ProjectTemplateType.EMPTY -> mapOf(
-                "README.md" to "# $safeName\\n\\nСоздано в Koto Studio.\\n"
-            )
+            ProjectTemplateType.EMPTY -> emptyMap()
             ProjectTemplateType.PYTHON -> mapOf(
                 "main.py" to "def main():\\n    name = input(\\"Как вас зовут? \\")\\n    print(f\\"Привет из $safeName, {name}!\\")\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n",
                 "requirements.txt" to "# Добавьте pure-Python зависимости (например: colorama)\\n# requests, rich и sympy уже встроены в APK (Chaquopy 17.2).\\n",
@@ -1755,6 +1824,7 @@ import com.koto.studio.domain.model.ProjectRecord
 import com.koto.studio.domain.model.ProjectTemplateType
 import com.koto.studio.domain.repository.FileHistoryRepository
 import com.koto.studio.domain.repository.ProjectRepository
+import com.koto.studio.git.GitWorkspaceManager
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -1763,7 +1833,8 @@ import java.util.UUID
 class ProjectManager(
     private val context: Context,
     private val projectRepository: ProjectRepository,
-    private val historyRepository: FileHistoryRepository
+    private val historyRepository: FileHistoryRepository,
+    private val gitManager: GitWorkspaceManager = GitWorkspaceManager()
 ) {
     private val projectsRoot: File by lazy {
         File(context.filesDir, "projects").apply { mkdirs() }
@@ -1772,18 +1843,30 @@ class ProjectManager(
         File(context.filesDir, "backups").apply { mkdirs() }
     }
 
-    suspend fun createProject(name: String, template: ProjectTemplateType): AppResult<ProjectRecord> =
+    suspend fun createProject(
+        name: String,
+        template: ProjectTemplateType = ProjectTemplateType.EMPTY,
+        initGit: Boolean = false,
+        customParentDir: File? = null
+    ): AppResult<ProjectRecord> =
         runAppCatching {
             require(FileSafetyUtils.isValidFileName(name)) { "Недопустимое имя проекта" }
             val id = UUID.randomUUID().toString()
-            val dir = FileSafetyUtils.resolveSafeChild(projectsRoot, id)
+            val baseParent = customParentDir ?: projectsRoot
+            if (!baseParent.exists()) baseParent.mkdirs()
+            val dir = FileSafetyUtils.resolveSafeChild(baseParent, id)
             dir.mkdirs()
 
+            // Default EMPTY creates a truly empty polyglot project with zero generated boilerplate files.
             val files = ProjectTemplates.generateFiles(template, name)
             files.forEach { (relPath, content) ->
                 val target = FileSafetyUtils.resolveSafeChild(dir, relPath)
                 target.parentFile?.mkdirs()
                 target.writeText(content)
+            }
+
+            if (initGit) {
+                gitManager.initRepository(dir, "main")
             }
 
             val record = ProjectRecord(
@@ -1797,6 +1880,8 @@ class ProjectManager(
             projectRepository.upsert(record)
             record
         }
+
+    fun getProjectsRootDir(): File = projectsRoot
 
     suspend fun saveFileWithHistory(
         projectId: String,

@@ -7,11 +7,15 @@ import org.junit.Test
 
 class ProjectTemplatesTest {
     @Test
-    fun allTemplatesCreateRealFilesAndReadme() {
+    fun emptyTemplateCreatesZeroFilesAndOptionalTemplatesCreateFiles() {
         ProjectTemplateType.entries.forEach { template ->
             val files = ProjectTemplates.generateFiles(template, "DemoApp")
-            assertTrue("Template ${template.name} should create files", files.isNotEmpty())
-            assertTrue("Template ${template.name} should include README.md", files.containsKey("README.md"))
+            if (template == ProjectTemplateType.EMPTY) {
+                assertTrue("EMPTY template must not generate boilerplate files", files.isEmpty())
+            } else {
+                assertTrue("Template ${template.name} should create files", files.isNotEmpty())
+                assertTrue("Template ${template.name} should include README.md", files.containsKey("README.md"))
+            }
         }
     }
 }

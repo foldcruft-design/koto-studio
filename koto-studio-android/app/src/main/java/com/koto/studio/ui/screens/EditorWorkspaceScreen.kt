@@ -1,13 +1,12 @@
 package com.koto.studio.ui.screens
 
-import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -23,26 +23,30 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,7 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -67,9 +71,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -84,22 +86,29 @@ import com.koto.studio.domain.model.DiagnosticSeverity
 import com.koto.studio.domain.model.EditorTab
 import com.koto.studio.domain.model.FileNode
 import com.koto.studio.domain.model.FindOptions
-import com.koto.studio.domain.model.RunConfiguration
 import com.koto.studio.domain.model.RunState
 import com.koto.studio.domain.model.StudioSettings
 import com.koto.studio.editor.CommentToggler
 import com.koto.studio.editor.FindReplaceEngine
 import com.koto.studio.editor.SoraCodeEditorHost
+import com.koto.studio.preview.BinaryFileDetector
+import com.koto.studio.preview.PreviewKind
+import com.koto.studio.runtime.RunConfigurationV2
+import com.koto.studio.runtime.RunTargetMode
 import com.koto.studio.ui.components.BottomPanelTab
 import com.koto.studio.ui.components.CommandPaletteDialog
 import com.koto.studio.ui.components.ConsoleSheetState
-import com.koto.studio.ui.components.DeveloperKeyboardBar
 import com.koto.studio.ui.components.EditorTabsBar
 import com.koto.studio.ui.components.FileTreePanel
 import com.koto.studio.ui.components.FindReplaceBar
 import com.koto.studio.ui.components.IdeBottomPanel
 import com.koto.studio.ui.components.IdeCommand
 import com.koto.studio.ui.components.LanguagePickerDialog
+import com.koto.studio.ui.glass.GlassButton
+import com.koto.studio.ui.glass.GlassDialog
+import com.koto.studio.ui.glass.GlassIconButton
+import com.koto.studio.ui.glass.GlassStatusBadge
+import com.koto.studio.ui.glass.GlassSurface
 import com.koto.studio.ui.theme.KotoPalette
 import io.github.rosemoe.sora.widget.CodeEditor
 import kotlinx.coroutines.launch
@@ -111,19 +120,25 @@ fun EditorWorkspaceScreen(
     tabs: List<EditorTab>,
     activeTabId: String?,
     settings: StudioSettings,
-    runConfig: RunConfiguration,
+    runConfigs: List<RunConfigurationV2>,
+    activeRunConfig: RunConfigurationV2,
     runState: RunState,
     consoleEntries: List<ConsoleEntry>,
+    turtleCommandCount: Int,
     pendingPrompt: String?,
     selectedBottomTab: BottomPanelTab,
     consoleSheetState: ConsoleSheetState,
+    isExternalSaf: Boolean,
     errorMessage: String?,
     onDismissError: () -> Unit,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPackages: () -> Unit,
     onOpenPreview: () -> Unit,
-    onCycleTheme: () -> Unit,
+    onOpenTurtle: () -> Unit,
+    onOpenGit: () -> Unit,
+    onOpenCompanion: () -> Unit,
+    onToggleHiddenFiles: () -> Unit,
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onChangeTabLanguage: (String, CodeLanguage) -> Unit,
@@ -143,7 +158,9 @@ fun EditorWorkspaceScreen(
     onRun: () -> Unit,
     onStop: () -> Unit,
     onRestart: () -> Unit,
-    onUpdateRunConfig: (RunConfiguration) -> Unit,
+    onSelectRunConfig: (RunConfigurationV2) -> Unit,
+    onSaveRunConfig: (RunConfigurationV2) -> Unit,
+    onDeleteRunConfig: (String) -> Unit,
     onSelectBottomTab: (BottomPanelTab) -> Unit,
     onSetConsoleSheetState: (ConsoleSheetState) -> Unit,
     onSubmitInput: (String) -> Unit,
@@ -160,7 +177,6 @@ fun EditorWorkspaceScreen(
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
     var consoleInputFocused by remember { mutableStateOf(false) }
 
-    // Auto-collapse console when IME opens for code typing (unless console stdin input is focused)
     LaunchedEffect(isImeVisible, settings.autoCollapseConsoleOnIme) {
         if (isImeVisible && settings.autoCollapseConsoleOnIme && !consoleInputFocused) {
             if (consoleSheetState != ConsoleSheetState.COLLAPSED) {
@@ -174,11 +190,11 @@ fun EditorWorkspaceScreen(
     var findQuery by remember { mutableStateOf("") }
     var replaceText by remember { mutableStateOf("") }
     var showGoToLineDialog by remember { mutableStateOf(false) }
-    var showRunConfigDialog by remember { mutableStateOf(false) }
+    var showRunConfigPicker by remember { mutableStateOf(false) }
+    var editingRunConfig by remember { mutableStateOf<RunConfigurationV2?>(null) }
     var showCommandPalette by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
     var showTopOverflow by remember { mutableStateOf(false) }
-    var showMoreNavMenu by remember { mutableStateOf(false) }
 
     val isRunning = runState == RunState.STARTING ||
         runState == RunState.RUNNING ||
@@ -189,8 +205,13 @@ fun EditorWorkspaceScreen(
         tabs.filter { it.isDirty }.map { it.relativePath }.toSet()
     }
 
-    val diagnostics = remember(activeTab?.id, activeTab?.content, activeTab?.language) {
+    val isActiveBinary = remember(activeTab?.fileName) {
+        activeTab != null && BinaryFileDetector.isBinaryExtension(activeTab.fileName)
+    }
+
+    val diagnostics = remember(activeTab?.id, activeTab?.content, activeTab?.language, isActiveBinary) {
         val tab = activeTab ?: return@remember emptyList()
+        if (isActiveBinary) return@remember emptyList()
         DiagnosticsEngine.analyze(tab.relativePath, tab.fileName, tab.language, tab.content)
     }
     val errorCount = remember(diagnostics) {
@@ -210,69 +231,22 @@ fun EditorWorkspaceScreen(
         editor.setSelection(targetLine, targetCol)
     }
 
-    fun moveCursorBy(delta: Int) {
-        val editor = editorRef ?: return
-        val curLine = editor.cursor.leftLine
-        val curCol = editor.cursor.leftColumn
-        var newLine = curLine
-        var newCol = curCol + delta
-        if (newCol < 0 && newLine > 0) {
-            newLine--
-            newCol = editor.text.getColumnCount(newLine)
-        } else if (newCol > editor.text.getColumnCount(newLine) && newLine < editor.text.lineCount - 1) {
-            newLine++
-            newCol = 0
-        }
-        val safeLine = newLine.coerceIn(0, (editor.text.lineCount - 1).coerceAtLeast(0))
-        val safeCol = newCol.coerceIn(0, editor.text.getColumnCount(safeLine).coerceAtLeast(0))
-        editor.setSelection(safeLine, safeCol)
-    }
-
-    fun indentCurrentLine(indent: Boolean) {
-        val tab = activeTab ?: return
-        val lines = tab.content.split('\n').toMutableList()
-        val lineIdx = (tab.cursorLine - 1).coerceIn(0, lines.lastIndex)
-        val step = " ".repeat(settings.tabSize.coerceIn(2, 8))
-        lines[lineIdx] = if (indent) {
-            step + lines[lineIdx]
-        } else {
-            val existing = lines[lineIdx]
-            when {
-                existing.startsWith(step) -> existing.removePrefix(step)
-                existing.startsWith("\t") -> existing.removePrefix("\t")
-                else -> existing.trimStart { it == ' ' }.let { trimmed ->
-                    val drop = (existing.length - trimmed.length).coerceAtMost(settings.tabSize)
-                    existing.drop(drop)
-                }
-            }
-        }
-        onTextChanged(tab.id, lines.joinToString("\n"))
-    }
-
-    fun deleteCurrentLine() {
-        val tab = activeTab ?: return
-        val lines = tab.content.split('\n').toMutableList()
-        if (lines.isEmpty()) return
-        val idx = (tab.cursorLine - 1).coerceIn(0, lines.lastIndex)
-        lines.removeAt(idx)
-        onTextChanged(tab.id, lines.joinToString("\n"))
-    }
-
-    fun dispatchBackspace() {
-        val editor = editorRef ?: return
-        editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
-        editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
-    }
-
     val explorerContent: @Composable () -> Unit = {
         FileTreePanel(
             title = projectName,
             nodes = files,
             activeRelativePath = activeTab?.relativePath,
             dirtyRelativePaths = dirtyPaths,
+            showHiddenFiles = settings.showHiddenFiles,
+            isExternalSaf = isExternalSaf,
+            onToggleHiddenFiles = onToggleHiddenFiles,
+            onOpenGit = {
+                scope.launch { drawerState.close() }
+                onOpenGit()
+            },
             onFileClick = { node ->
                 onOpenFile(node)
-                if (!node.isDirectory && !isWideScreen && settings.autoCloseDrawerOnSelect) {
+                if (!isWideScreen && settings.autoCloseDrawerOnSelect) {
                     scope.launch { drawerState.close() }
                 }
             },
@@ -285,7 +259,7 @@ fun EditorWorkspaceScreen(
             onDuplicateNode = onDuplicateNode,
             onShareNode = onShareNode,
             onDeleteNode = onDeleteNode,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxHeight()
         )
     }
 
@@ -297,388 +271,429 @@ fun EditorWorkspaceScreen(
                 .statusBarsPadding()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
         ) {
-            // 1. Compact Editor Top Toolbar (48dp)
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxWidth()
+            // Compact Koto Glass editor top control bar
+            GlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(16.dp),
+                elevation = 6.dp
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(44.dp)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    IconButton(
+                    GlassIconButton(
+                        icon = Icons.Default.Menu,
+                        contentDescription = "Проводник",
                         onClick = {
                             if (isWideScreen) wideSidebarVisible = !wideSidebarVisible
                             else scope.launch { drawerState.open() }
                         },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(Icons.Default.Menu, contentDescription = "Файлы", modifier = Modifier.size(20.dp))
-                    }
-
-                    Text(
-                        text = activeTab?.fileName ?: projectName,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
+                        size = 34.dp,
+                        iconSize = 18.dp
                     )
 
-                    // Prominent Run / Stop button
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isRunning) KotoPalette.StopRed else KotoPalette.RunGreen,
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = { if (isRunning) onStop() else onRun() })
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
-                                contentDescription = if (isRunning) "Остановить" else "Запустить",
-                                tint = if (isRunning) Color.White else Color(0xFF06150A),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (isRunning) "Стоп" else "Пуск",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isRunning) Color.White else Color(0xFF06150A),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                    Text(
+                        text = projectName,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                    )
 
-                    // Save button with dirty indicator
-                    Box(contentAlignment = Alignment.Center) {
-                        IconButton(
-                            enabled = activeTab != null,
-                            onClick = onSaveActive,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Save,
-                                contentDescription = "Сохранить",
-                                tint = if (activeTab?.isDirty == true) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        if (activeTab?.isDirty == true) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 8.dp, end = 8.dp)
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
-                        }
-                    }
-
+                    // Run configuration selector pill
                     Box {
-                        IconButton(
-                            onClick = { showTopOverflow = true },
-                            modifier = Modifier.size(40.dp)
+                        Row(
+                            modifier = Modifier
+                                .clickable { showRunConfigPicker = true }
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Ещё", modifier = Modifier.size(20.dp))
+                            Text(
+                                text = activeRunConfig.name,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.width(72.dp)
+                            )
+                            Icon(Icons.Default.ArrowDropDown, null, modifier = Modifier.size(16.dp))
                         }
                         DropdownMenu(
-                            expanded = showTopOverflow,
-                            onDismissRequest = { showTopOverflow = false }
+                            expanded = showRunConfigPicker,
+                            onDismissRequest = { showRunConfigPicker = false }
                         ) {
-                            if (activeTab != null) {
+                            runConfigs.forEach { rc ->
                                 DropdownMenuItem(
-                                    text = { Text("Отменить") },
-                                    onClick = { showTopOverflow = false; editorRef?.undo() }
+                                    text = {
+                                        Text(
+                                            text = if (rc.id == activeRunConfig.id) "${rc.name} (активна)" else rc.name,
+                                            fontWeight = if (rc.id == activeRunConfig.id) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    },
+                                    onClick = {
+                                        showRunConfigPicker = false
+                                        onSelectRunConfig(rc)
+                                    }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Повторить") },
-                                    onClick = { showTopOverflow = false; editorRef?.redo() }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Выделить всё") },
-                                    onClick = { showTopOverflow = false; editorRef?.selectAll() }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Копировать") },
-                                    onClick = { showTopOverflow = false; editorRef?.copyText() }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Вырезать") },
-                                    onClick = { showTopOverflow = false; editorRef?.cutText() }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Вставить") },
-                                    onClick = { showTopOverflow = false; editorRef?.pasteText() }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Удалить строку") },
-                                    onClick = { showTopOverflow = false; deleteCurrentLine() }
-                                )
-                                HorizontalDivider()
                             }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Настроить активную") },
+                                leadingIcon = { Icon(Icons.Default.Tune, null, modifier = Modifier.size(18.dp)) },
+                                onClick = {
+                                    showRunConfigPicker = false
+                                    editingRunConfig = activeRunConfig
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Новая конфигурация") },
+                                leadingIcon = { Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp)) },
+                                onClick = {
+                                    showRunConfigPicker = false
+                                    editingRunConfig = RunConfigurationV2(
+                                        name = "Конфиг ${runConfigs.size + 1}",
+                                        mode = RunTargetMode.ENTRY_FILE,
+                                        entryRelativePath = activeTab?.relativePath.orEmpty()
+                                    )
+                                }
+                            )
+                        }
+                    }
+
+                    // Primary Run / Stop glass icon button
+                    GlassIconButton(
+                        icon = if (isRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
+                        contentDescription = if (isRunning) "Остановить" else "Запустить",
+                        onClick = { if (isRunning) onStop() else onRun() },
+                        tint = if (isRunning) KotoPalette.StopRed else KotoPalette.RunGreen,
+                        active = true,
+                        size = 34.dp,
+                        iconSize = 20.dp
+                    )
+
+                    Box {
+                        GlassIconButton(
+                            icon = Icons.Default.MoreVert,
+                            contentDescription = "Меню редактора",
+                            onClick = { showTopOverflow = true },
+                            size = 34.dp,
+                            iconSize = 18.dp
+                        )
+                        DropdownMenu(expanded = showTopOverflow, onDismissRequest = { showTopOverflow = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Сохранить") },
+                                leadingIcon = { Icon(Icons.Default.Save, null, modifier = Modifier.size(18.dp)) },
+                                onClick = { showTopOverflow = false; onSaveActive() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Поиск и замена") },
+                                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(18.dp)) },
+                                onClick = { showTopOverflow = false; showFindBar = !showFindBar }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Перейти к строке") },
+                                onClick = { showTopOverflow = false; showGoToLineDialog = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Терминал / Вывод") },
+                                leadingIcon = { Icon(Icons.Default.Terminal, null, modifier = Modifier.size(18.dp)) },
+                                onClick = {
+                                    showTopOverflow = false
+                                    onSetConsoleSheetState(
+                                        if (consoleSheetState == ConsoleSheetState.COLLAPSED) ConsoleSheetState.PARTIAL
+                                        else ConsoleSheetState.COLLAPSED
+                                    )
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Предпросмотр") },
+                                leadingIcon = { Icon(Icons.Default.Preview, null, modifier = Modifier.size(18.dp)) },
+                                onClick = { showTopOverflow = false; onOpenPreview() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Turtle Canvas") },
+                                leadingIcon = { Icon(Icons.Default.Draw, null, modifier = Modifier.size(18.dp)) },
+                                onClick = { showTopOverflow = false; onOpenTurtle() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Пакеты Python") },
+                                leadingIcon = { Icon(Icons.Default.Inventory2, null, modifier = Modifier.size(18.dp)) },
+                                onClick = { showTopOverflow = false; onOpenPackages() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Git") },
+                                leadingIcon = { Icon(Icons.Default.Source, null, modifier = Modifier.size(18.dp)) },
+                                onClick = { showTopOverflow = false; onOpenGit() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Companion Bridge") },
+                                onClick = { showTopOverflow = false; onOpenCompanion() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Язык подсветки") },
+                                onClick = { showTopOverflow = false; showLanguagePicker = true }
+                            )
                             DropdownMenuItem(
                                 text = { Text("Палитра команд") },
                                 onClick = { showTopOverflow = false; showCommandPalette = true }
                             )
-                            DropdownMenuItem(
-                                text = { Text("Найти и заменить") },
-                                onClick = { showTopOverflow = false; showFindBar = !showFindBar }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Перейти к строке…") },
-                                onClick = { showTopOverflow = false; showGoToLineDialog = true }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Конфигурация запуска") },
-                                onClick = { showTopOverflow = false; showRunConfigDialog = true }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Web Preview") },
-                                onClick = { showTopOverflow = false; onOpenPreview() }
-                            )
+                            HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text("Настройки") },
+                                leadingIcon = { Icon(Icons.Default.Settings, null, modifier = Modifier.size(18.dp)) },
                                 onClick = { showTopOverflow = false; onOpenSettings() }
                             )
                             DropdownMenuItem(
-                                text = { Text("На главную") },
+                                text = { Text("К проектам") },
+                                leadingIcon = { Icon(Icons.Default.Home, null, modifier = Modifier.size(18.dp)) },
                                 onClick = { showTopOverflow = false; onBack() }
                             )
                         }
                     }
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
 
-            // 2. Main area (optional wide sidebar + editor column)
+            if (errorMessage != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismissError, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Скрыть", modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
+            // Compact scrollable open tabs bar (hidden on IME? keep minimal if tabs exist)
+            if (tabs.isNotEmpty()) {
+                EditorTabsBar(
+                    tabs = tabs,
+                    activeTabId = activeTabId,
+                    onSelect = onSelectTab,
+                    onClose = onCloseTab
+                )
+            }
+
+            AnimatedVisibility(visible = showFindBar && activeTab != null && !isActiveBinary) {
+                FindReplaceBar(
+                    query = findQuery,
+                    replacement = replaceText,
+                    matchCount = matchCount,
+                    onQueryChange = { findQuery = it },
+                    onReplacementChange = { replaceText = it },
+                    onReplaceAll = {
+                        val tab = activeTab ?: return@FindReplaceBar
+                        val updated = FindReplaceEngine.replaceAll(
+                            tab.content,
+                            FindOptions(query = findQuery, replacement = replaceText)
+                        ).text
+                        onTextChanged(tab.id, updated)
+                    },
+                    onDismiss = { showFindBar = false }
+                )
+            }
+
+            // Calm, high-contrast code editor viewport (no glass overlays, NO extra keyboard bar!)
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (isWideScreen && wideSidebarVisible) {
-                    Box(modifier = Modifier.width(248.dp).fillMaxHeight()) {
+                    Box(modifier = Modifier.width(260.dp).fillMaxHeight()) {
                         explorerContent()
                     }
                     VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
                 }
 
-                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    // Compact Tabs Bar
-                    if (tabs.isNotEmpty()) {
-                        EditorTabsBar(
-                            tabs = tabs,
-                            activeTabId = activeTabId,
-                            onSelect = onSelectTab,
-                            onClose = onCloseTab
-                        )
-                    }
-
-                    // Error Banner
-                    errorMessage?.let { err ->
-                        Surface(
-                            color = KotoPalette.StopRed.copy(alpha = 0.14f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    when {
+                        activeTab == null -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
+                                Icon(
+                                    Icons.Default.Folder,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Spacer(Modifier.height(10.dp))
                                 Text(
-                                    text = err,
-                                    color = KotoPalette.StopRed,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = "Откройте или создайте файл",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                IconButton(onClick = onDismissError, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Close, contentDescription = "Закрыть", tint = KotoPalette.StopRed, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-
-                    // Optional Find & Replace Bar
-                    AnimatedVisibility(visible = showFindBar && activeTab != null) {
-                        FindReplaceBar(
-                            query = findQuery,
-                            replacement = replaceText,
-                            matchCount = matchCount,
-                            onQueryChange = { findQuery = it },
-                            onReplacementChange = { replaceText = it },
-                            onReplaceAll = {
-                                val tab = activeTab ?: return@FindReplaceBar
-                                val (updated, _) = FindReplaceEngine.replaceAll(
-                                    tab.content,
-                                    FindOptions(query = findQuery, replacement = replaceText)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "Проект готов к работе с любыми языками. Нажмите кнопку меню слева, чтобы открыть проводник.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                onTextChanged(tab.id, updated)
-                            },
-                            onDismiss = { showFindBar = false }
-                        )
-                    }
-
-                    // Maximized Code Editor Area (hidden while console is FULLSCREEN)
-                    if (consoleSheetState != ConsoleSheetState.FULLSCREEN) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            if (activeTab == null) {
-                                Column(
-                                    modifier = Modifier.fillMaxSize().padding(24.dp),
-                                    verticalArrangement = Arrangement.Center,
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "Нет открытых файлов",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = "Откройте файл из проводника или создайте новый пустой файл.",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(Modifier.height(14.dp))
-                                    TextButton(onClick = {
+                                Spacer(Modifier.height(14.dp))
+                                GlassButton(
+                                    onClick = {
                                         if (isWideScreen) wideSidebarVisible = true
                                         else scope.launch { drawerState.open() }
-                                    }) {
-                                        Text("Открыть проводник")
-                                    }
+                                    },
+                                    accent = true
+                                ) {
+                                    Text("Открыть проводник")
                                 }
-                            } else {
-                                SoraCodeEditorHost(
-                                    text = activeTab.content,
-                                    language = activeTab.language,
-                                    settings = settings,
-                                    fileKey = activeTab.id,
-                                    initialCursorLine = activeTab.cursorLine,
-                                    initialCursorColumn = activeTab.cursorColumn,
-                                    modifier = Modifier.fillMaxSize(),
-                                    onTextChanged = onTextChanged,
-                                    onCursorChanged = onCursorChanged,
-                                    onEditorReady = { editorRef = it }
-                                )
                             }
                         }
-
-                        // Optional Developer Keyboard Bar (OFF by default; shown only when enabled in Settings)
-                        if (settings.showKeyboardToolbar && activeTab != null && (isImeVisible || settings.pinKeyboardToolbar)) {
-                            DeveloperKeyboardBar(
-                                symbolsOrderRaw = settings.keyboardSymbolsOrder,
-                                tabSize = settings.tabSize,
-                                onInsert = { s -> editorRef?.insertText(s, s.length) },
-                                onBackspace = { dispatchBackspace() },
-                                onMoveCursor = { delta -> moveCursorBy(delta) },
-                                onUndo = { editorRef?.undo() },
-                                onRedo = { editorRef?.redo() },
-                                onToggleComment = {
-                                    val tab = activeTab
-                                    val updated = CommentToggler.toggleLines(
-                                        tab.content,
-                                        tab.cursorLine,
-                                        tab.cursorLine,
-                                        tab.language
-                                    )
-                                    onTextChanged(tab.id, updated)
-                                },
-                                onIndentLine = { indentCurrentLine(true) },
-                                onOutdentLine = { indentCurrentLine(false) },
-                                onSave = onSaveActive
+                        isActiveBinary -> {
+                            val previewKind = BinaryFileDetector.previewKindForFileName(activeTab.fileName)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                GlassStatusBadge("Бинарный файл", KotoPalette.WarningAmber)
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = activeTab.fileName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "Бинарные файлы не отображаются как текст, чтобы избежать искажений.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (previewKind == PreviewKind.IMAGE || previewKind == PreviewKind.SVG) {
+                                    Spacer(Modifier.height(14.dp))
+                                    GlassButton(onClick = onOpenPreview, accent = true) {
+                                        Icon(Icons.Default.Preview, null)
+                                        Text("Открыть в предпросмотре")
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            SoraCodeEditorHost(
+                                text = activeTab.content,
+                                language = activeTab.language,
+                                settings = settings,
+                                fileKey = activeTab.id,
+                                initialCursorLine = activeTab.cursorLine,
+                                initialCursorColumn = activeTab.cursorColumn,
+                                modifier = Modifier.fillMaxSize(),
+                                onTextChanged = onTextChanged,
+                                onCursorChanged = onCursorChanged,
+                                onEditorReady = { editorRef = it }
                             )
                         }
                     }
-
-                    // Draggable Console / Output / Problems / Build Panel (COLLAPSED before Run)
-                    IdeBottomPanel(
-                        selectedTab = selectedBottomTab,
-                        sheetState = consoleSheetState,
-                        consoleEntries = consoleEntries,
-                        runState = runState,
-                        pendingPrompt = pendingPrompt,
-                        diagnostics = diagnostics,
-                        terminalFontSizeSp = settings.terminalFontSizeSp,
-                        terminalColorScheme = settings.terminalColorScheme,
-                        autoScroll = settings.terminalAutoScroll,
-                        onSelectTab = onSelectBottomTab,
-                        onSetSheetState = onSetConsoleSheetState,
-                        onInputFocusChanged = { focused -> consoleInputFocused = focused },
-                        onSubmitInput = onSubmitInput,
-                        onStopRun = onStop,
-                        onRestartRun = onRestart,
-                        onClearConsole = onClearConsole,
-                        onDiagnosticClick = { item ->
-                            if (activeTab?.relativePath == item.relativePath) {
-                                jumpToLine(item.line, item.column)
-                            }
-                        },
-                        modifier = if (consoleSheetState == ConsoleSheetState.FULLSCREEN) {
-                            Modifier.weight(1f)
-                        } else {
-                            Modifier
-                        }
-                    )
-
-                    // Compact Status Bar & Bottom Navigation (hidden when keyboard is open or terminal fullscreen)
-                    if (!isImeVisible && consoleSheetState != ConsoleSheetState.FULLSCREEN) {
-                        StatusStrip(
-                            language = activeTab?.language?.displayName ?: "—",
-                            cursorText = if (activeTab != null) "${activeTab.cursorLine}:${activeTab.cursorColumn}" else "—",
-                            errorCount = errorCount,
-                            isDirty = activeTab?.isDirty == true,
-                            onClickLanguage = { if (activeTab != null) showLanguagePicker = true },
-                            onClickCursor = { if (activeTab != null) showGoToLineDialog = true },
-                            onClickErrors = {
-                                onSelectBottomTab(BottomPanelTab.PROBLEMS)
-                                onSetConsoleSheetState(ConsoleSheetState.PARTIAL)
-                            }
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
-                        IdeBottomNavBar(
-                            terminalOpen = consoleSheetState != ConsoleSheetState.COLLAPSED,
-                            searchOpen = showFindBar,
-                            moreMenuExpanded = showMoreNavMenu,
-                            onFilesClick = {
-                                if (isWideScreen) wideSidebarVisible = !wideSidebarVisible
-                                else scope.launch { drawerState.open() }
-                            },
-                            onSearchClick = { if (activeTab != null) showFindBar = !showFindBar },
-                            onTerminalClick = {
-                                if (consoleSheetState == ConsoleSheetState.COLLAPSED) {
-                                    onSelectBottomTab(BottomPanelTab.OUTPUT)
-                                    onSetConsoleSheetState(ConsoleSheetState.PARTIAL)
-                                } else {
-                                    onSetConsoleSheetState(ConsoleSheetState.COLLAPSED)
-                                }
-                            },
-                            onPackagesClick = onOpenPackages,
-                            onMoreClick = { showMoreNavMenu = true },
-                            onDismissMore = { showMoreNavMenu = false },
-                            onCommandPalette = { showMoreNavMenu = false; showCommandPalette = true },
-                            onOpenProblems = {
-                                showMoreNavMenu = false
-                                onSelectBottomTab(BottomPanelTab.PROBLEMS)
-                                onSetConsoleSheetState(ConsoleSheetState.PARTIAL)
-                            },
-                            onOpenPreview = { showMoreNavMenu = false; onOpenPreview() },
-                            onOpenSettings = { showMoreNavMenu = false; onOpenSettings() },
-                            onGoHome = { showMoreNavMenu = false; onBack() }
-                        )
-                    }
                 }
             }
+
+            // Secondary footer hidden while IME is open to maximize coding viewport
+            if (!isImeVisible) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (activeTab != null) {
+                        Text(
+                            text = "${activeTab.language.displayName} • ${activeTab.cursorLine}:${activeTab.cursorColumn}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    if (errorCount > 0) {
+                        Row(
+                            modifier = Modifier.clickable {
+                                onSelectBottomTab(BottomPanelTab.PROBLEMS)
+                                onSetConsoleSheetState(ConsoleSheetState.PARTIAL)
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(Icons.Default.ErrorOutline, null, tint = KotoPalette.StopRed, modifier = Modifier.size(13.dp))
+                            Text("$errorCount", fontSize = 11.sp, color = KotoPalette.StopRed)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (turtleCommandCount > 0) {
+                        Text(
+                            text = "Canvas ($turtleCommandCount)",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { onOpenTurtle() }
+                        )
+                    }
+                    Text(
+                        text = "Вывод",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (consoleSheetState != ConsoleSheetState.COLLAPSED) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable {
+                            onSetConsoleSheetState(
+                                if (consoleSheetState == ConsoleSheetState.COLLAPSED) ConsoleSheetState.PARTIAL
+                                else ConsoleSheetState.COLLAPSED
+                            )
+                        }
+                    )
+                }
+            }
+
+            // Bottom output/terminal sheet — hidden by default until Run or opened manually
+            IdeBottomPanel(
+                selectedTab = selectedBottomTab,
+                sheetState = consoleSheetState,
+                consoleEntries = consoleEntries,
+                runState = runState,
+                pendingPrompt = pendingPrompt,
+                diagnostics = diagnostics,
+                terminalFontSizeSp = settings.terminalFontSizeSp,
+                terminalColorScheme = settings.terminalColorScheme,
+                autoScroll = settings.terminalAutoScroll,
+                onSelectTab = onSelectBottomTab,
+                onSetSheetState = onSetConsoleSheetState,
+                onInputFocusChanged = { consoleInputFocused = it },
+                onSubmitInput = onSubmitInput,
+                onStopRun = onStop,
+                onRestartRun = onRestart,
+                onClearConsole = onClearConsole,
+                onDiagnosticClick = { item -> jumpToLine(item.line, item.column) }
+            )
         }
     }
 
@@ -687,48 +702,79 @@ fun EditorWorkspaceScreen(
     } else {
         ModalNavigationDrawer(
             drawerState = drawerState,
+            gesturesEnabled = drawerState.isOpen,
             drawerContent = {
                 ModalDrawerSheet(
-                    drawerContainerColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.width(300.dp)
+                    modifier = Modifier.width(300.dp),
+                    drawerContainerColor = MaterialTheme.colorScheme.surface
                 ) {
-                    Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                        explorerContent()
-                    }
+                    explorerContent()
                 }
+            },
+            content = workspaceBody
+        )
+    }
+
+    if (showGoToLineDialog) {
+        var lineStr by remember { mutableStateOf(activeTab?.cursorLine?.toString() ?: "1") }
+        GlassDialog(
+            title = "Перейти к строке",
+            onDismiss = { showGoToLineDialog = false },
+            content = {
+                OutlinedTextField(
+                    value = lineStr,
+                    onValueChange = { lineStr = it.filter { ch -> ch.isDigit() } },
+                    singleLine = true,
+                    label = { Text("Номер строки") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            actions = {
+                TextButton(onClick = { showGoToLineDialog = false }) { Text("Отмена") }
+                GlassButton(
+                    accent = true,
+                    onClick = {
+                        showGoToLineDialog = false
+                        lineStr.toIntOrNull()?.let { jumpToLine(it) }
+                    }
+                ) { Text("Перейти") }
             }
-        ) {
-            workspaceBody()
-        }
+        )
+    }
+
+    editingRunConfig?.let { initial ->
+        RunConfigEditorDialog(
+            initial = initial,
+            canDelete = runConfigs.size > 1 && runConfigs.any { it.id == initial.id },
+            onSave = { updated ->
+                editingRunConfig = null
+                onSaveRunConfig(updated)
+            },
+            onDelete = { id ->
+                editingRunConfig = null
+                onDeleteRunConfig(id)
+            },
+            onDismiss = { editingRunConfig = null }
+        )
     }
 
     if (showCommandPalette) {
         val commands = listOf(
-            IdeCommand("run", "Запустить файл / проект", "Выполнить Python или открыть Web Preview", onRun),
-            IdeCommand("stop", "Остановить выполнение", "Прервать текущий процесс Python", onStop),
-            IdeCommand("save", "Сохранить файл", "Записать изменения активной вкладки", onSaveActive),
-            IdeCommand("find", "Найти и заменить", "Открыть панель поиска в файле") { showFindBar = true },
-            IdeCommand("goto", "Перейти к строке…", "Установить курсор на нужную строку") { showGoToLineDialog = true },
-            IdeCommand("explorer", "Показать проводник файлов", "Открыть дерево проекта") {
-                if (isWideScreen) wideSidebarVisible = true
-                else scope.launch { drawerState.open() }
+            IdeCommand("run", "Запустить проект", activeRunConfig.name, onRun),
+            IdeCommand("save", "Сохранить активный файл", "Записать на диск", onSaveActive),
+            IdeCommand("find", "Поиск и замена", "Найти текст в файле") { showFindBar = true },
+            IdeCommand("goto", "Перейти к строке", "Быстрый переход по номеру") { showGoToLineDialog = true },
+            IdeCommand("comment", "Закомментировать строку", "Переключить комментарий") {
+                activeTab?.let { tab ->
+                    val next = CommentToggler.toggleLineComment(tab.content, tab.cursorLine, tab.language)
+                    onTextChanged(tab.id, next)
+                }
             },
-            IdeCommand("terminal", "Показать / скрыть терминал", "Переключить нижнюю панель") {
-                onSelectBottomTab(BottomPanelTab.TERMINAL)
-                onSetConsoleSheetState(
-                    if (consoleSheetState == ConsoleSheetState.COLLAPSED) ConsoleSheetState.PARTIAL
-                    else ConsoleSheetState.COLLAPSED
-                )
-            },
-            IdeCommand("problems", "Открыть ошибки", "Показать диагностику активного файла") {
-                onSelectBottomTab(BottomPanelTab.PROBLEMS)
-                onSetConsoleSheetState(ConsoleSheetState.PARTIAL)
-            },
-            IdeCommand("packages", "Пакеты Python (PyPI)", "Управлять библиотеками проекта", onOpenPackages),
-            IdeCommand("preview", "Открыть Web Preview", "Локальный предпросмотр HTML/CSS/JS", onOpenPreview),
-            IdeCommand("theme", "Сменить тему оформления", "Переключить Graphite / AMOLED / Silver / Nord", onCycleTheme),
-            IdeCommand("settings", "Настройки", "Параметры редактора, темы и клавиатуры", onOpenSettings),
-            IdeCommand("home", "К списку проектов", "Вернуться на главный экран", onBack)
+            IdeCommand("preview", "Открыть предпросмотр", "HTML, Markdown, изображения, SVG", onOpenPreview),
+            IdeCommand("turtle", "Открыть Turtle Canvas", "Графика turtle на Android", onOpenTurtle),
+            IdeCommand("packages", "Пакеты Python", "Управление зависимостями PyPI", onOpenPackages),
+            IdeCommand("git", "Git", "Статус, ветки, коммиты", onOpenGit),
+            IdeCommand("settings", "Настройки", "Оформление, стекло, редактор", onOpenSettings)
         )
         CommandPaletteDialog(commands = commands, onDismiss = { showCommandPalette = false })
     }
@@ -740,51 +786,67 @@ fun EditorWorkspaceScreen(
             onDismiss = { showLanguagePicker = false }
         )
     }
+}
 
-    if (showGoToLineDialog) {
-        var lineInput by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showGoToLineDialog = false },
-            title = { Text("Перейти к строке") },
-            text = {
-                OutlinedTextField(
-                    value = lineInput,
-                    onValueChange = { lineInput = it.filter { ch -> ch.isDigit() } },
-                    singleLine = true,
-                    label = { Text("Номер строки") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        lineInput.toIntOrNull()?.let { jumpToLine(it) }
-                        showGoToLineDialog = false
-                    }
-                ) { Text("Перейти") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showGoToLineDialog = false }) { Text("Отмена") }
-            }
-        )
+@Composable
+private fun RunConfigEditorDialog(
+    initial: RunConfigurationV2,
+    canDelete: Boolean,
+    onSave: (RunConfigurationV2) -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember(initial.id) { mutableStateOf(initial.name) }
+    var mode by remember(initial.id) { mutableStateOf(initial.mode) }
+    var entry by remember(initial.id) { mutableStateOf(initial.entryRelativePath) }
+    var args by remember(initial.id) { mutableStateOf(initial.arguments) }
+    var cwd by remember(initial.id) { mutableStateOf(initial.workingDirectoryRelative) }
+    var envText by remember(initial.id) {
+        mutableStateOf(initial.envVars.entries.joinToString("\n") { "${it.key}=${it.value}" })
     }
 
-    if (showRunConfigDialog) {
-        var entry by remember(runConfig) { mutableStateOf(runConfig.entryRelativePath) }
-        var args by remember(runConfig) { mutableStateOf(runConfig.arguments) }
-        var cwd by remember(runConfig) { mutableStateOf(runConfig.workingDirectoryRelative) }
-        AlertDialog(
-            onDismissRequest = { showRunConfigDialog = false },
-            title = { Text("Конфигурация запуска") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    GlassDialog(
+        title = "Конфигурация запуска",
+        onDismiss = onDismiss,
+        content = {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
                     OutlinedTextField(
-                        value = entry,
-                        onValueChange = { entry = it },
+                        value = name,
+                        onValueChange = { name = it },
                         singleLine = true,
-                        label = { Text("Файл запуска (относительный путь)") },
+                        label = { Text("Название") },
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+                item {
+                    RunTargetMode.entries.forEach { m ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { mode = m },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = mode == m, onClick = { mode = m })
+                            Text(m.displayName, fontSize = 13.sp)
+                        }
+                    }
+                }
+                if (mode == RunTargetMode.ENTRY_FILE) {
+                    item {
+                        OutlinedTextField(
+                            value = entry,
+                            onValueChange = { entry = it },
+                            singleLine = true,
+                            label = { Text("Файл входа (напр. main.py или index.html)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                item {
                     OutlinedTextField(
                         value = args,
                         onValueChange = { args = it },
@@ -792,241 +854,61 @@ fun EditorWorkspaceScreen(
                         label = { Text("Аргументы CLI") },
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+                item {
                     OutlinedTextField(
                         value = cwd,
                         onValueChange = { cwd = it },
                         singleLine = true,
-                        label = { Text("Рабочая папка (опционально)") },
+                        label = { Text("Рабочая папка (пусто = корень)") },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onUpdateRunConfig(
-                            runConfig.copy(
-                                entryRelativePath = entry.trim(),
-                                arguments = args.trim(),
-                                workingDirectoryRelative = cwd.trim()
-                            )
-                        )
-                        showRunConfigDialog = false
-                    }
-                ) { Text("Сохранить") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRunConfigDialog = false }) { Text("Отмена") }
-            }
-        )
-    }
-}
-
-@Composable
-private fun StatusStrip(
-    language: String,
-    cursorText: String,
-    errorCount: Int,
-    isDirty: Boolean,
-    onClickLanguage: () -> Unit,
-    onClickCursor: () -> Unit,
-    onClickErrors: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(26.dp)
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            text = language,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.clickable(onClick = onClickLanguage)
-        )
-        Text(
-            text = "·",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = cursorText,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.clickable(onClick = onClickCursor)
-        )
-        Text(
-            text = "·",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = "UTF-8",
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false
-        )
-        Text(
-            text = "·",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = "$errorCount ош.",
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            color = if (errorCount > 0) KotoPalette.StopRed else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.clickable(onClick = onClickErrors)
-        )
-        Spacer(Modifier.weight(1f))
-        Text(
-            text = if (isDirty) "Изм." else "Сохр.",
-            fontSize = 11.sp,
-            color = if (isDirty) KotoPalette.WarningAmber else KotoPalette.RunGreen,
-            maxLines = 1,
-            softWrap = false
-        )
-    }
-}
-
-@Composable
-private fun IdeBottomNavBar(
-    terminalOpen: Boolean,
-    searchOpen: Boolean,
-    moreMenuExpanded: Boolean,
-    onFilesClick: () -> Unit,
-    onSearchClick: () -> Unit,
-    onTerminalClick: () -> Unit,
-    onPackagesClick: () -> Unit,
-    onMoreClick: () -> Unit,
-    onDismissMore: () -> Unit,
-    onCommandPalette: () -> Unit,
-    onOpenProblems: () -> Unit,
-    onOpenPreview: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onGoHome: () -> Unit
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BottomNavItem(
-                icon = Icons.Default.Folder,
-                label = "Файлы",
-                active = false,
-                onClick = onFilesClick,
-                modifier = Modifier.weight(1f)
-            )
-            BottomNavItem(
-                icon = Icons.Default.Search,
-                label = "Поиск",
-                active = searchOpen,
-                onClick = onSearchClick,
-                modifier = Modifier.weight(1f)
-            )
-            BottomNavItem(
-                icon = Icons.Default.Terminal,
-                label = "Терминал",
-                active = terminalOpen,
-                onClick = onTerminalClick,
-                modifier = Modifier.weight(1f)
-            )
-            BottomNavItem(
-                icon = Icons.Default.Extension,
-                label = "Пакеты",
-                active = false,
-                onClick = onPackagesClick,
-                modifier = Modifier.weight(1f)
-            )
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                BottomNavItem(
-                    icon = Icons.Default.MoreHoriz,
-                    label = "Ещё",
-                    active = moreMenuExpanded,
-                    onClick = onMoreClick,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                DropdownMenu(
-                    expanded = moreMenuExpanded,
-                    onDismissRequest = onDismissMore
-                ) {
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        text = { Text("Палитра команд") },
-                        onClick = onCommandPalette
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Default.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        text = { Text("Ошибки") },
-                        onClick = onOpenProblems
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        text = { Text("Web Preview") },
-                        onClick = onOpenPreview
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        text = { Text("Настройки") },
-                        onClick = onOpenSettings
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        text = { Text("На главную") },
-                        onClick = onGoHome
+                item {
+                    OutlinedTextField(
+                        value = envText,
+                        onValueChange = { envText = it },
+                        minLines = 2,
+                        maxLines = 4,
+                        label = { Text("Переменные окружения (KEY=VALUE)") },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
+        },
+        actions = {
+            if (canDelete) {
+                IconButton(onClick = { onDelete(initial.id) }) {
+                    Icon(Icons.Default.DeleteOutline, "Удалить конфигурацию", tint = MaterialTheme.colorScheme.error)
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+            GlassButton(
+                enabled = name.isNotBlank(),
+                accent = true,
+                onClick = {
+                    val parsedEnv = linkedMapOf<String, String>()
+                    envText.lineSequence().forEach { line ->
+                        val eq = line.indexOf('=')
+                        if (eq > 0) {
+                            val k = line.substring(0, eq).trim()
+                            val v = line.substring(eq + 1).trim()
+                            if (k.isNotEmpty()) parsedEnv[k] = v
+                        }
+                    }
+                    onSave(
+                        initial.copy(
+                            name = name.trim(),
+                            mode = mode,
+                            entryRelativePath = entry.trim(),
+                            arguments = args.trim(),
+                            workingDirectoryRelative = cwd.trim(),
+                            envVars = parsedEnv
+                        )
+                    )
+                }
+            ) { Text("Сохранить") }
         }
-    }
-}
-
-@Composable
-private fun BottomNavItem(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(imageVector = icon, contentDescription = label, tint = color, modifier = Modifier.size(19.dp))
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = label,
-            fontSize = 10.sp,
-            color = color,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    )
 }

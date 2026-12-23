@@ -11,15 +11,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+from gen_android_companion_preview import get_companion_and_preview_files
 from gen_android_files_trash import get_files_and_trash_modules
 from gen_android_infra import get_infra_files
 from gen_android_kotlin_core import get_kotlin_core_files
 from gen_android_kotlin_ui import get_kotlin_ui_and_test_files
+from gen_android_koto_glass import get_koto_glass_files
+from gen_android_polyglot_runtime import get_polyglot_runtime_files
 from gen_android_ui_editor_nav import get_ui_editor_and_nav_files
 from gen_android_ui_myfiles import get_ui_myfiles_files
 from gen_android_ui_screens import get_ui_screen_files
+from gen_android_ui_studio_tools import get_ui_studio_tools_files
 from gen_android_ui_theme_components import get_ui_theme_and_component_files
 from gen_android_v2_modules import get_v2_kotlin_files
+from gen_android_v2_tests import get_v2_tests_files
 from gen_python_assets import get_python_runtime_assets
 from gen_textmate_assets import get_textmate_assets
 
@@ -44,10 +49,15 @@ def main() -> None:
     all_files.update(get_kotlin_ui_and_test_files())
     all_files.update(get_v2_kotlin_files())
     all_files.update(get_files_and_trash_modules())
+    all_files.update(get_koto_glass_files())
+    all_files.update(get_polyglot_runtime_files())
+    all_files.update(get_companion_and_preview_files())
     all_files.update(get_ui_theme_and_component_files())
     all_files.update(get_ui_screen_files())
+    all_files.update(get_ui_studio_tools_files())
     all_files.update(get_ui_myfiles_files())
     all_files.update(get_ui_editor_and_nav_files())
+    all_files.update(get_v2_tests_files())
     all_files.update(get_python_runtime_assets())
     all_files.update(get_textmate_assets())
 

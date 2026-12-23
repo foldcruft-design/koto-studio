@@ -116,6 +116,8 @@ object TextMateManager {
         CodeLanguage.YAML -> "source.yaml"
         CodeLanguage.MARKDOWN -> "text.html.markdown"
         CodeLanguage.BASH -> "source.shell"
+        CodeLanguage.LUA -> "source.lua"
+        CodeLanguage.DOCKERFILE -> "source.dockerfile"
         CodeLanguage.JAVA, CodeLanguage.PLAIN_TEXT -> null
     }
 }

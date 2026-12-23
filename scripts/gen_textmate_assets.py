@@ -286,6 +286,18 @@ def get_textmate_assets():
                 "scopeName": "source.shell",
                 "languageConfiguration": "textmate/configs/python.json",
             },
+            {
+                "grammar": "textmate/grammars/lua.tmLanguage.json",
+                "name": "lua",
+                "scopeName": "source.lua",
+                "languageConfiguration": "textmate/configs/c-like.json",
+            },
+            {
+                "grammar": "textmate/grammars/dockerfile.tmLanguage.json",
+                "name": "dockerfile",
+                "scopeName": "source.dockerfile",
+                "languageConfiguration": "textmate/configs/python.json",
+            },
         ]
     }
 
@@ -497,6 +509,31 @@ def get_textmate_assets():
                 hash_comment=True,
                 annotations=False,
                 extra=[{"name": "entity.other.attribute-name", "match": "\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?|\\$[0-9@#?]"}],
+            ),
+        ),
+        f"{base}/grammars/lua.tmLanguage.json": _grammar(
+            "source.lua",
+            "Lua",
+            _std_code_patterns(
+                r"\b(and|break|do|else|elseif|end|false|for|function|goto|if|in|local|nil|not|or|repeat|return|then|true|until|while)\b",
+                r"\b(print|pairs|ipairs|table|string|math|io|os|coroutine|require|tonumber|tostring|type|error|pcall)\b",
+                line_comment="--",
+                block_comment=False,
+                annotations=False,
+                extra=[{"name": "comment.block", "begin": "--\\[\\[", "end": "\\]\\]"}],
+            ),
+        ),
+        f"{base}/grammars/dockerfile.tmLanguage.json": _grammar(
+            "source.dockerfile",
+            "Dockerfile",
+            _std_code_patterns(
+                r"(?im)^\s*(FROM|RUN|CMD|LABEL|MAINTAINER|EXPOSE|ENV|ADD|COPY|ENTRYPOINT|VOLUME|USER|WORKDIR|ARG|ONBUILD|STOPSIGNAL|HEALTHCHECK|SHELL)\b",
+                r"\b(AS|as)\b",
+                line_comment=None,
+                block_comment=False,
+                hash_comment=True,
+                annotations=False,
+                extra=[{"name": "entity.other.attribute-name", "match": "\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?"}],
             ),
         ),
     }

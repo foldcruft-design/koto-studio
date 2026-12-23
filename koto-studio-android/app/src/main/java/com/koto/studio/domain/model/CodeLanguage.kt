@@ -27,5 +27,7 @@ enum class CodeLanguage(
     MARKDOWN("Markdown", setOf("md", "markdown"), null, "<!--" to "-->"),
     GRADLE("Gradle", setOf("gradle"), "//", "/*" to "*/"),
     BASH("Bash", setOf("sh", "bash", "zsh"), "#", null),
+    LUA("Lua", setOf("lua"), "--", "--[[" to "]]"),
+    DOCKERFILE("Dockerfile", setOf("dockerfile"), "#", null),
     PLAIN_TEXT("Text", setOf("txt", "log"), null, null, supportsSyntaxHighlighting = false)
 }

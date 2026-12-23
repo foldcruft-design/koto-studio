@@ -85,7 +85,18 @@ data class StudioSettings(
     val defaultRunArgs: String = "",
     val defaultWorkingDir: String = "",
     val highRefreshRateMode: Boolean = true,
-    val largeFileThresholdKb: Int = 512
+    val largeFileThresholdKb: Int = 512,
+    val glassOpacity: Float = 0.78f,
+    val glassBlurDp: Float = 18f,
+    val glassRefractionIntensity: Float = 0.65f,
+    val reducedGlassEffects: Boolean = false,
+    val showHiddenFiles: Boolean = false,
+    val gitAuthorName: String = "Koto Developer",
+    val gitAuthorEmail: String = "",
+    val lastOpenedProjectId: String = "",
+    val lastOpenedFilePath: String = "",
+    val autoOpenLastProject: Boolean = false,
+    val confirmDeleteToTrash: Boolean = true
 ) {
     companion object {
         const val DEFAULT_KEYBOARD_SYMBOLS = "Tab,Undo,Redo,←,→,⌫,(,),{,},[,],:,\",',_,#"

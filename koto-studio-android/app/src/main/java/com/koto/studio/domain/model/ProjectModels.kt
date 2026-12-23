@@ -9,15 +9,15 @@ enum class ProjectTemplateType(
     val description: String,
     val localBuildSupported: Boolean = false
 ) {
-    EMPTY("Пустой проект", "Text", "Минимальная структура с README.md"),
-    PYTHON("Python", "Python", "Скрипт main.py, requirements.txt и README.md"),
-    WEB("HTML / CSS / JS", "HTML", "Готовый веб-проект с локальным предпросмотром", localBuildSupported = true),
-    KOTLIN("Kotlin", "Kotlin", "Исходник Main.kt и конфигурация сборки"),
-    JAVA("Java", "Java", "Класс Main.java и структура src/"),
-    NODE_JS("Node.js", "JavaScript", "package.json, index.js и .gitignore"),
-    ANDROID_KOTLIN("Android Kotlin", "Kotlin", "Базовая структура Kotlin/Compose проекта"),
-    CPP("C++", "C++", "main.cpp, CMakeLists.txt и README.md"),
-    JSON("JSON", "JSON", "data.json и schema.json для конфигураций")
+    EMPTY("Пустой проект", "Polyglot", "Чистая папка проекта без шаблонного кода"),
+    PYTHON("Python", "Python", "Скрипт main.py и requirements.txt (опционально)"),
+    WEB("HTML / CSS / JS", "HTML", "Веб-проект с предпросмотром (опционально)", localBuildSupported = true),
+    KOTLIN("Kotlin", "Kotlin", "Исходник Main.kt и Gradle (опционально)"),
+    JAVA("Java", "Java", "Класс Main.java и src/ (опционально)"),
+    NODE_JS("Node.js", "JavaScript", "package.json и index.js (опционально)"),
+    ANDROID_KOTLIN("Android Kotlin", "Kotlin", "Структура Compose-проекта (опционально)"),
+    CPP("C++", "C++", "main.cpp и CMakeLists.txt (опционально)"),
+    JSON("JSON", "JSON", "data.json и schema.json (опционально)")
 }
 
 @Serializable

@@ -6,9 +6,7 @@ object ProjectTemplates {
     fun generateFiles(type: ProjectTemplateType, projectName: String): Map<String, String> {
         val safeName = projectName.trim().ifEmpty { "KotoProject" }
         return when (type) {
-            ProjectTemplateType.EMPTY -> mapOf(
-                "README.md" to "# $safeName\n\nСоздано в Koto Studio.\n"
-            )
+            ProjectTemplateType.EMPTY -> emptyMap()
             ProjectTemplateType.PYTHON -> mapOf(
                 "main.py" to "def main():\n    name = input(\"Как вас зовут? \")\n    print(f\"Привет из $safeName, {name}!\")\n\nif __name__ == \"__main__\":\n    main()\n",
                 "requirements.txt" to "# Добавьте pure-Python зависимости (например: colorama)\n# requests, rich и sympy уже встроены в APK (Chaquopy 17.2).\n",

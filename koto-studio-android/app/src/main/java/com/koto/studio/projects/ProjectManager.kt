@@ -9,6 +9,7 @@ import com.koto.studio.domain.model.ProjectRecord
 import com.koto.studio.domain.model.ProjectTemplateType
 import com.koto.studio.domain.repository.FileHistoryRepository
 import com.koto.studio.domain.repository.ProjectRepository
+import com.koto.studio.git.GitWorkspaceManager
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -17,7 +18,8 @@ import java.util.UUID
 class ProjectManager(
     private val context: Context,
     private val projectRepository: ProjectRepository,
-    private val historyRepository: FileHistoryRepository
+    private val historyRepository: FileHistoryRepository,
+    private val gitManager: GitWorkspaceManager = GitWorkspaceManager()
 ) {
     private val projectsRoot: File by lazy {
         File(context.filesDir, "projects").apply { mkdirs() }
@@ -26,18 +28,30 @@ class ProjectManager(
         File(context.filesDir, "backups").apply { mkdirs() }
     }
 
-    suspend fun createProject(name: String, template: ProjectTemplateType): AppResult<ProjectRecord> =
+    suspend fun createProject(
+        name: String,
+        template: ProjectTemplateType = ProjectTemplateType.EMPTY,
+        initGit: Boolean = false,
+        customParentDir: File? = null
+    ): AppResult<ProjectRecord> =
         runAppCatching {
             require(FileSafetyUtils.isValidFileName(name)) { "Недопустимое имя проекта" }
             val id = UUID.randomUUID().toString()
-            val dir = FileSafetyUtils.resolveSafeChild(projectsRoot, id)
+            val baseParent = customParentDir ?: projectsRoot
+            if (!baseParent.exists()) baseParent.mkdirs()
+            val dir = FileSafetyUtils.resolveSafeChild(baseParent, id)
             dir.mkdirs()
 
+            // Default EMPTY creates a truly empty polyglot project with zero generated boilerplate files.
             val files = ProjectTemplates.generateFiles(template, name)
             files.forEach { (relPath, content) ->
                 val target = FileSafetyUtils.resolveSafeChild(dir, relPath)
                 target.parentFile?.mkdirs()
                 target.writeText(content)
+            }
+
+            if (initGit) {
+                gitManager.initRepository(dir, "main")
             }
 
             val record = ProjectRecord(
@@ -51,6 +65,8 @@ class ProjectManager(
             projectRepository.upsert(record)
             record
         }
+
+    fun getProjectsRootDir(): File = projectsRoot
 
     suspend fun saveFileWithHistory(
         projectId: String,

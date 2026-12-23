@@ -174,12 +174,19 @@ import androidx.compose.ui.unit.Density
 import com.koto.studio.domain.model.AccentColorOption
 import com.koto.studio.domain.model.AppThemeMode
 import com.koto.studio.domain.model.UiDensityOption
+import com.koto.studio.ui.glass.GlassConfig
+import com.koto.studio.ui.glass.LocalGlassConfig
 
 @Composable
 fun KotoStudioTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
     accentColor: AccentColorOption = AccentColorOption.BLUE,
     uiDensity: UiDensityOption = UiDensityOption.STANDARD,
+    glassOpacity: Float = 0.78f,
+    glassBlurDp: Float = 18f,
+    glassRefractionIntensity: Float = 0.65f,
+    reducedGlassEffects: Boolean = false,
+    animationsEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val isLight = themeMode == AppThemeMode.LIGHT
@@ -198,7 +205,18 @@ fun KotoStudioTheme(
         density = currentDensity.density * uiDensity.scale,
         fontScale = currentDensity.fontScale * uiDensity.scale
     )
-    CompositionLocalProvider(LocalDensity provides scaledDensity) {
+    val glassConfig = GlassConfig(
+        opacity = glassOpacity,
+        blurRadiusDp = glassBlurDp,
+        refractionIntensity = glassRefractionIntensity,
+        reducedEffects = reducedGlassEffects,
+        animationsEnabled = animationsEnabled,
+        isLightTheme = isLight
+    )
+    CompositionLocalProvider(
+        LocalDensity provides scaledDensity,
+        LocalGlassConfig provides glassConfig
+    ) {
         MaterialTheme(
             colorScheme = colors,
             typography = KotoTypography,
@@ -248,6 +266,8 @@ fun badgeForLanguage(language: CodeLanguage): LanguageBadgeSpec = when (language
     CodeLanguage.YAML -> LanguageBadgeSpec("YM", Color(0xFF47373B), Color(0xFFE5989B))
     CodeLanguage.MARKDOWN -> LanguageBadgeSpec("MD", Color(0xFF2D333B), Color(0xFFC9D1D9))
     CodeLanguage.BASH -> LanguageBadgeSpec("SH", Color(0xFF21422C), Color(0xFF7EE787))
+    CodeLanguage.LUA -> LanguageBadgeSpec("LU", Color(0xFF1F3B63), Color(0xFF8AB4F8))
+    CodeLanguage.DOCKERFILE -> LanguageBadgeSpec("DK", Color(0xFF1A435C), Color(0xFF76C7F0))
     CodeLanguage.PLAIN_TEXT -> LanguageBadgeSpec("TX", Color(0xFF2D333B), Color(0xFF9AA4B2))
 }
 
@@ -267,6 +287,8 @@ fun badgeForProjectLabel(label: String): LanguageBadgeSpec {
         "c++" in norm || "cpp" in norm -> CodeLanguage.CPP
         "rust" in norm -> CodeLanguage.RUST
         "go" in norm -> CodeLanguage.GO
+        "lua" in norm -> CodeLanguage.LUA
+        "docker" in norm -> CodeLanguage.DOCKERFILE
         "json" in norm -> CodeLanguage.JSON
         else -> CodeLanguage.PLAIN_TEXT
     }
@@ -753,16 +775,27 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.FileCopy
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Source
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -788,6 +821,9 @@ import androidx.compose.ui.unit.sp
 import com.koto.studio.domain.model.FileNode
 import com.koto.studio.domain.model.FileSortMode
 import com.koto.studio.filesystem.StandaloneFilesManager
+import com.koto.studio.ui.glass.GlassContextMenu
+import com.koto.studio.ui.glass.GlassDialog
+import com.koto.studio.ui.glass.GlassMenuItem
 
 private data class FlatTreeRow(val node: FileNode, val depth: Int, val expanded: Boolean)
 
@@ -798,6 +834,10 @@ fun FileTreePanel(
     nodes: List<FileNode>,
     activeRelativePath: String? = null,
     dirtyRelativePaths: Set<String> = emptySet(),
+    showHiddenFiles: Boolean = false,
+    isExternalSaf: Boolean = false,
+    onToggleHiddenFiles: () -> Unit = {},
+    onOpenGit: () -> Unit = {},
     onFileClick: (FileNode) -> Unit,
     onCreateFile: (String) -> Unit,
     onCreateFolder: (String) -> Unit = {},
@@ -813,7 +853,9 @@ fun FileTreePanel(
     var expandedPaths by remember { mutableStateOf(setOf<String>()) }
     var searchQuery by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(FileSortMode.NAME_ASC) }
-    var sortMenuOpen by remember { mutableStateOf(false) }
+    var moreMenuOpen by remember { mutableStateOf(false) }
+    var multiSelectMode by remember { mutableStateOf(false) }
+    var selectedPaths by remember { mutableStateOf(setOf<String>()) }
     var showCreateFileDialog by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var targetParentPath by remember { mutableStateOf("") }
@@ -822,7 +864,7 @@ fun FileTreePanel(
     var moveTarget by remember { mutableStateOf<FileNode?>(null) }
     var deleteTarget by remember { mutableStateOf<FileNode?>(null) }
 
-    val flatRows = remember(nodes, expandedPaths, searchQuery, sortMode) {
+    val flatRows = remember(nodes, expandedPaths, searchQuery, sortMode, showHiddenFiles) {
         val q = searchQuery.trim().lowercase()
         val cmp = when (sortMode) {
             FileSortMode.NAME_ASC -> compareBy<FileNode> { !it.isDirectory }.thenBy { it.name.lowercase() }
@@ -832,20 +874,23 @@ fun FileTreePanel(
         }
         buildList {
             fun walk(items: List<FileNode>, depth: Int) {
-                items.sortedWith(cmp).forEach { item ->
-                    if (q.isNotEmpty()) {
-                        if (item.name.lowercase().contains(q)) {
-                            add(FlatTreeRow(item, 0, false))
-                        }
-                        if (item.isDirectory) walk(item.children, 0)
-                    } else {
-                        val isExp = item.relativePath in expandedPaths || depth == 0
-                        add(FlatTreeRow(item, depth, isExp))
-                        if (item.isDirectory && isExp) {
-                            walk(item.children, depth + 1)
+                items
+                    .filter { showHiddenFiles || !it.name.startsWith(".") }
+                    .sortedWith(cmp)
+                    .forEach { item ->
+                        if (q.isNotEmpty()) {
+                            if (item.name.lowercase().contains(q)) {
+                                add(FlatTreeRow(item, 0, false))
+                            }
+                            if (item.isDirectory) walk(item.children, 0)
+                        } else {
+                            val isExp = item.relativePath in expandedPaths || depth == 0
+                            add(FlatTreeRow(item, depth, isExp))
+                            if (item.isDirectory && isExp) {
+                                walk(item.children, depth + 1)
+                            }
                         }
                     }
-                }
             }
             walk(nodes, 0)
         }
@@ -862,7 +907,7 @@ fun FileTreePanel(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "ФАЙЛЫ ПРОЕКТА",
+                    text = if (multiSelectMode) "ВЫБРАНО: ${selectedPaths.size}" else "ПРОВОДНИК ПРОЕКТА",
                     fontSize = 10.sp,
                     letterSpacing = 0.8.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -877,37 +922,98 @@ fun FileTreePanel(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
-                onClick = {
-                    targetParentPath = ""
-                    showCreateFileDialog = true
-                },
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Новый пустой файл", modifier = Modifier.size(19.dp))
-            }
-            IconButton(
-                onClick = {
-                    targetParentPath = ""
-                    showCreateFolderDialog = true
-                },
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(Icons.Default.CreateNewFolder, contentDescription = "Новая папка", modifier = Modifier.size(18.dp))
-            }
-            Box {
-                IconButton(onClick = { sortMenuOpen = true }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Сортировка", modifier = Modifier.size(18.dp))
+            if (multiSelectMode) {
+                IconButton(
+                    onClick = {
+                        val toDelete = flatRows.map { it.node }.filter { it.relativePath in selectedPaths }
+                        toDelete.forEach(onDeleteNode)
+                        selectedPaths = emptySet()
+                        multiSelectMode = false
+                    },
+                    enabled = selectedPaths.isNotEmpty(),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        Icons.Default.DeleteOutline,
+                        contentDescription = "Удалить выбранные",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
-                DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                    DropdownMenuItem(text = { Text("Имя (A–Z)") }, onClick = { sortMode = FileSortMode.NAME_ASC; sortMenuOpen = false })
-                    DropdownMenuItem(text = { Text("Имя (Z–A)") }, onClick = { sortMode = FileSortMode.NAME_DESC; sortMenuOpen = false })
-                    DropdownMenuItem(text = { Text("Сначала новые") }, onClick = { sortMode = FileSortMode.MODIFIED_DESC; sortMenuOpen = false })
-                    DropdownMenuItem(text = { Text("По размеру") }, onClick = { sortMode = FileSortMode.SIZE_DESC; sortMenuOpen = false })
+                TextButton(onClick = {
+                    multiSelectMode = false
+                    selectedPaths = emptySet()
+                }) {
+                    Text("Готово", fontSize = 12.sp)
                 }
-            }
-            IconButton(onClick = onRefreshTree, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Default.Refresh, contentDescription = "Обновить дерево", modifier = Modifier.size(17.dp))
+            } else {
+                IconButton(
+                    onClick = {
+                        targetParentPath = ""
+                        showCreateFileDialog = true
+                    },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Новый файл", modifier = Modifier.size(19.dp))
+                }
+                IconButton(
+                    onClick = {
+                        targetParentPath = ""
+                        showCreateFolderDialog = true
+                    },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(Icons.Default.CreateNewFolder, contentDescription = "Новая папка", modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onOpenGit, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.Source, contentDescription = "Git", modifier = Modifier.size(17.dp))
+                }
+                Box {
+                    IconButton(onClick = { moreMenuOpen = true }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Ещё", modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Обновить дерево") },
+                            leadingIcon = { Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp)) },
+                            onClick = { moreMenuOpen = false; onRefreshTree() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (showHiddenFiles) "Скрыть скрытые файлы" else "Показать скрытые файлы") },
+                            leadingIcon = {
+                                Icon(
+                                    if (showHiddenFiles) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = { moreMenuOpen = false; onToggleHiddenFiles() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Множественный выбор") },
+                            leadingIcon = { Icon(Icons.Default.CheckBox, null, modifier = Modifier.size(18.dp)) },
+                            onClick = { moreMenuOpen = false; multiSelectMode = true }
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("Сортировка: Имя (A–Z)") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null, modifier = Modifier.size(18.dp)) },
+                            onClick = { sortMode = FileSortMode.NAME_ASC; moreMenuOpen = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Сортировка: Имя (Z–A)") },
+                            onClick = { sortMode = FileSortMode.NAME_DESC; moreMenuOpen = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Сортировка: Сначала новые") },
+                            onClick = { sortMode = FileSortMode.MODIFIED_DESC; moreMenuOpen = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Сортировка: По размеру") },
+                            onClick = { sortMode = FileSortMode.SIZE_DESC; moreMenuOpen = false }
+                        )
+                    }
+                }
             }
         }
 
@@ -920,12 +1026,12 @@ fun FileTreePanel(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
         )
         Spacer(Modifier.height(6.dp))
-        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
         Spacer(Modifier.height(4.dp))
 
         if (flatRows.isEmpty()) {
             Text(
-                text = if (searchQuery.isNotBlank()) "Ничего не найдено." else "Папка проекта пуста. Создайте первый пустой файл.",
+                text = if (searchQuery.isNotBlank()) "Ничего не найдено." else "Папка проекта пуста. Создайте файл или папку.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(10.dp)
@@ -937,18 +1043,24 @@ fun FileTreePanel(
                     var menuOpen by remember { mutableStateOf(false) }
                     val isActive = node.relativePath == activeRelativePath
                     val isDirty = node.relativePath in dirtyRelativePaths
+                    val isSelected = node.relativePath in selectedPaths
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(
-                                if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                else Color.Transparent
+                                when {
+                                    isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                    isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    else -> Color.Transparent
+                                }
                             )
                             .combinedClickable(
                                 onClick = {
-                                    if (node.isDirectory) {
+                                    if (multiSelectMode) {
+                                        selectedPaths = if (isSelected) selectedPaths - node.relativePath else selectedPaths + node.relativePath
+                                    } else if (node.isDirectory) {
                                         expandedPaths = if (node.relativePath in expandedPaths) {
                                             expandedPaths - node.relativePath
                                         } else {
@@ -964,6 +1076,15 @@ fun FileTreePanel(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Spacer(Modifier.width((row.depth * 14).dp))
+                        if (multiSelectMode) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
                         if (node.isDirectory) {
                             Icon(
                                 imageVector = if (row.expanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,
@@ -1021,57 +1142,39 @@ fun FileTreePanel(
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            val menuItems = buildList {
                                 if (!node.isDirectory) {
-                                    DropdownMenuItem(
-                                        text = { Text("Открыть") },
-                                        onClick = { menuOpen = false; onFileClick(node) }
-                                    )
+                                    add(GlassMenuItem("Открыть", Icons.AutoMirrored.Filled.OpenInNew) { onFileClick(node) })
                                 } else {
-                                    DropdownMenuItem(
-                                        text = { Text("Создать пустой файл") },
-                                        onClick = {
-                                            menuOpen = false
-                                            targetParentPath = node.relativePath
-                                            showCreateFileDialog = true
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Создать папку") },
-                                        onClick = {
-                                            menuOpen = false
-                                            targetParentPath = node.relativePath
-                                            showCreateFolderDialog = true
-                                        }
-                                    )
+                                    add(GlassMenuItem("Новый файл", Icons.Default.Add) {
+                                        targetParentPath = node.relativePath
+                                        showCreateFileDialog = true
+                                    })
+                                    add(GlassMenuItem("Новая папка", Icons.Default.CreateNewFolder) {
+                                        targetParentPath = node.relativePath
+                                        showCreateFolderDialog = true
+                                    })
                                 }
-                                DropdownMenuItem(
-                                    text = { Text("Переименовать") },
-                                    onClick = { menuOpen = false; renameTarget = node }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Копировать") },
-                                    onClick = { menuOpen = false; copyTarget = node }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Переместить") },
-                                    onClick = { menuOpen = false; moveTarget = node }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Дублировать") },
-                                    onClick = { menuOpen = false; onDuplicateNode(node) }
-                                )
+                                add(GlassMenuItem("Переименовать", Icons.Default.DriveFileRenameOutline) { renameTarget = node })
+                                add(GlassMenuItem("Копировать", Icons.Default.ContentCopy) { copyTarget = node })
+                                add(GlassMenuItem("Переместить", Icons.Default.DriveFileMove) { moveTarget = node })
+                                add(GlassMenuItem("Дублировать", Icons.Default.FileCopy) { onDuplicateNode(node) })
                                 if (!node.isDirectory) {
-                                    DropdownMenuItem(
-                                        text = { Text("Поделиться") },
-                                        onClick = { menuOpen = false; onShareNode(node) }
-                                    )
+                                    add(GlassMenuItem("Поделиться", Icons.Default.Share) { onShareNode(node) })
                                 }
-                                DropdownMenuItem(
-                                    text = { Text("Удалить в корзину", color = MaterialTheme.colorScheme.error) },
-                                    onClick = { menuOpen = false; deleteTarget = node }
+                                add(
+                                    GlassMenuItem(
+                                        label = if (isExternalSaf) "Удалить навсегда" else "Удалить",
+                                        icon = Icons.Default.DeleteOutline,
+                                        destructive = true
+                                    ) { deleteTarget = node }
                                 )
                             }
+                            GlassContextMenu(
+                                expanded = menuOpen,
+                                onDismiss = { menuOpen = false },
+                                items = menuItems
+                            )
                         }
                     }
                 }
@@ -1082,8 +1185,8 @@ fun FileTreePanel(
     if (showCreateFileDialog) {
         TextInputDialog(
             title = "Новый пустой файл",
-            label = "Имя и расширение (0 байт, без кода)",
-            initial = if (targetParentPath.isEmpty()) "script.py" else "$targetParentPath/script.py",
+            label = "Имя и расширение (0 байт, без шаблона)",
+            initial = if (targetParentPath.isEmpty()) "" else "$targetParentPath/",
             confirmLabel = "Создать",
             onConfirm = { value ->
                 showCreateFileDialog = false
@@ -1096,7 +1199,7 @@ fun FileTreePanel(
         TextInputDialog(
             title = "Новая папка",
             label = "Путь папки (напр. src/utils)",
-            initial = if (targetParentPath.isEmpty()) "utils" else "$targetParentPath/utils",
+            initial = if (targetParentPath.isEmpty()) "" else "$targetParentPath/",
             confirmLabel = "Создать",
             onConfirm = { value ->
                 showCreateFolderDialog = false
@@ -1145,23 +1248,31 @@ fun FileTreePanel(
         )
     }
     deleteTarget?.let { node ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Удалить ${node.name}?") },
-            text = {
+        GlassDialog(
+            title = "Удалить ${node.name}?",
+            onDismiss = { deleteTarget = null },
+            content = {
                 Text(
-                    if (node.isDirectory) "Папка и всё её содержимое будут перемещены в корзину (можно восстановить)."
-                    else "Файл «${node.relativePath}» (${StandaloneFilesManager.formatSize(node.sizeBytes)}) будет перемещён в корзину."
+                    text = when {
+                        isExternalSaf -> "Внимание: для внешней SAF-папки файл будет удалён без возможности восстановления из корзины Koto Studio."
+                        node.isDirectory -> "Папка и её содержимое будут перемещены в корзину (.koto-trash) с возможностью восстановления."
+                        else -> "Файл «${node.relativePath}» (${StandaloneFilesManager.formatSize(node.sizeBytes)}) будет перемещён в корзину с возможностью восстановления."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
-            confirmButton = {
+            actions = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Отмена") }
                 TextButton(onClick = {
                     deleteTarget = null
                     onDeleteNode(node)
-                }) { Text("В корзину", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Отмена") }
+                }) {
+                    Text(
+                        if (isExternalSaf) "Удалить навсегда" else "В корзину",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         )
     }
@@ -1177,10 +1288,10 @@ private fun TextInputDialog(
     onDismiss: () -> Unit
 ) {
     var value by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
+    GlassDialog(
+        title = title,
+        onDismiss = onDismiss,
+        content = {
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it },
@@ -1189,17 +1300,16 @@ private fun TextInputDialog(
                 modifier = Modifier.fillMaxWidth()
             )
         },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(value) }) { Text(confirmLabel) }
-        },
-        dismissButton = {
+        actions = {
             TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = { onConfirm(value) }) { Text(confirmLabel) }
         }
     )
 }
 """,
         f"{base}/ui/components/CreateProjectDialog.kt": """package com.koto.studio.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -1209,10 +1319,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -1222,43 +1336,94 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.koto.studio.domain.model.ProjectTemplateType
+import com.koto.studio.ui.glass.GlassButton
+import com.koto.studio.ui.glass.GlassDialog
 
 @Composable
 fun CreateProjectDialog(
-    onCreate: (String, ProjectTemplateType) -> Unit,
+    onCreate: (name: String, template: ProjectTemplateType, initGit: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf(ProjectTemplateType.PYTHON) }
+    var selected by remember { mutableStateOf(ProjectTemplateType.EMPTY) }
+    var initGit by remember { mutableStateOf(false) }
+    var showTemplates by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Новый проект") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    label = { Text("Название проекта") },
-                    modifier = Modifier.fillMaxWidth()
+    GlassDialog(
+        title = "Создать проект",
+        subtitle = "По умолчанию создаётся пустой полиглотный проект без шаблонного кода.",
+        onDismiss = onDismiss,
+        content = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text("Название проекта") },
+                placeholder = { Text("Например: my-app") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "Расположение: внутреннее хранилище Koto Studio",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { initGit = !initGit }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Инициализировать Git", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Создаст .git и .gitignore для локальной истории",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = initGit, onCheckedChange = { initGit = it })
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showTemplates = !showTemplates }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Шаблон (опционально): ${selected.title}",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium
                 )
-                LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
+                Icon(
+                    if (showTemplates) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            AnimatedVisibility(visible = showTemplates) {
+                LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
                     items(ProjectTemplateType.entries) { template ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { selected = template }
-                                .padding(vertical = 6.dp),
+                                .padding(vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             RadioButton(selected = selected == template, onClick = { selected = template })
-                            LanguageBadge(spec = badgeForProjectLabel(template.primaryLanguage), size = 22.dp)
+                            LanguageBadge(spec = badgeForProjectLabel(template.primaryLanguage), size = 20.dp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(template.title, style = MaterialTheme.typography.titleMedium)
+                                Text(template.title, style = MaterialTheme.typography.titleMedium, fontSize = 14.sp)
                                 Text(
                                     template.description,
                                     style = MaterialTheme.typography.bodySmall,
@@ -1270,14 +1435,15 @@ fun CreateProjectDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank(),
-                onClick = { onCreate(name.trim(), selected) }
-            ) { Text("Создать") }
-        },
-        dismissButton = {
+        actions = {
             TextButton(onClick = onDismiss) { Text("Отмена") }
+            GlassButton(
+                enabled = name.isNotBlank(),
+                accent = true,
+                onClick = { onCreate(name.trim(), selected, initGit) }
+            ) {
+                Text("Создать", maxLines = 1)
+            }
         }
     )
 }

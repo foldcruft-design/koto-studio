@@ -59,7 +59,7 @@ class RunManager(
         return result
     }
 
-    fun execute(projectDir: File, config: RunConfiguration): RunDispatchResult {
+    fun execute(projectDir: File, config: RunConfiguration, envVars: Map<String, String> = emptyMap()): RunDispatchResult {
         val language = LanguageDetector.detectFromFileName(config.entryRelativePath)
         return when (resolveRuntime(language)) {
             RuntimeKind.PYTHON_CHAQUOPY -> {
@@ -74,12 +74,16 @@ class RunManager(
                     scriptFile = entryFile,
                     workingDir = cwd,
                     sitePackagesDir = sitePackages,
-                    arguments = parseArguments(config.arguments)
+                    arguments = parseArguments(config.arguments),
+                    envVars = envVars
                 )
                 RunDispatchResult.StartedPython
             }
             RuntimeKind.WEB_PREVIEW -> {
-                val entry = if (config.entryRelativePath.endsWith(".html", ignoreCase = true)) {
+                val entry = if (config.entryRelativePath.endsWith(".html", ignoreCase = true) ||
+                    config.entryRelativePath.endsWith(".svg", ignoreCase = true) ||
+                    config.entryRelativePath.endsWith(".md", ignoreCase = true)
+                ) {
                     config.entryRelativePath
                 } else {
                     "index.html"
@@ -87,20 +91,30 @@ class RunManager(
                 RunDispatchResult.OpenWebPreview(entry)
             }
             RuntimeKind.UNAVAILABLE -> {
-                val needed = when (language) {
-                    CodeLanguage.KOTLIN -> "Компилятор Kotlin/JVM (kotlinc + ART/DEX) — недоступен внутри APK 0.2; собирайте через Gradle на ПК или GitHub Actions."
-                    CodeLanguage.JAVA -> "JDK (javac + dx/d8) — недоступен внутри APK 0.2; используйте Gradle/CI."
-                    CodeLanguage.C, CodeLanguage.CPP -> "Clang/LLVM NDK toolchain для ARM64 — не встроен в APK 0.2."
-                    CodeLanguage.RUST -> "Rust (cargo/rustc aarch64-linux-android) — не встроен в APK 0.2."
-                    CodeLanguage.GO -> "Go compiler (GOOS=android GOARCH=arm64) — не встроен в APK 0.2."
-                    CodeLanguage.TYPESCRIPT -> "Node.js + tsc — не встроены в APK 0.2."
-                    CodeLanguage.PHP -> "PHP CLI ARM64 — не встроен в APK 0.2."
-                    CodeLanguage.BASH -> "Shell/Termux окружение — системный запуск произвольных скриптов ограничен Android."
-                    else -> "Среда исполнения для ${language.displayName} не встроена в Koto Studio 0.2."
-                }
-                pythonRuntime.appendBuildMessage("[Run] ${language.displayName}: $needed\n")
-                RunDispatchResult.MissingRuntime(language, needed)
+                val cap = LanguageProviderRegistry.forLanguage(language)
+                pythonRuntime.appendBuildMessage("[Run] ${cap.displayName}: ${cap.limitationNote}\n")
+                RunDispatchResult.MissingRuntime(language, cap.limitationNote)
             }
         }
+    }
+
+    fun executeV2(
+        projectId: String,
+        projectDir: File,
+        config: RunConfigurationV2,
+        activeRelativePath: String?
+    ): RunDispatchResult {
+        val effective = when (config.mode) {
+            RunTargetMode.CURRENT_FILE -> activeRelativePath?.takeIf { it.isNotBlank() } ?: config.entryRelativePath
+            RunTargetMode.ENTRY_FILE -> config.entryRelativePath.ifBlank { activeRelativePath.orEmpty() }
+        }
+        val legacy = RunConfiguration(
+            projectId = projectId,
+            entryRelativePath = effective,
+            arguments = config.arguments,
+            workingDirectoryRelative = config.workingDirectoryRelative,
+            runtimeKind = resolveRuntime(LanguageDetector.detectFromFileName(effective))
+        )
+        return execute(projectDir, legacy, config.envVars)
     }
 }

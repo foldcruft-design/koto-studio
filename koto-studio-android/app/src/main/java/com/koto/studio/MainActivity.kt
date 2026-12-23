@@ -41,7 +41,12 @@ class MainActivity : ComponentActivity() {
             KotoStudioTheme(
                 themeMode = effectiveMode,
                 accentColor = settings.accentColor,
-                uiDensity = settings.uiDensity
+                uiDensity = settings.uiDensity,
+                glassOpacity = settings.glassOpacity,
+                glassBlurDp = settings.glassBlurDp,
+                glassRefractionIntensity = settings.glassRefractionIntensity,
+                reducedGlassEffects = settings.reducedGlassEffects,
+                animationsEnabled = settings.animationsEnabled
             ) {
                 KotoNavHost(app = app, settings = settings)
             }

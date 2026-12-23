@@ -30,6 +30,23 @@ object PyPiClient {
             val normalized = RequirementsParser.normalizeName(rawName)
             require(normalized.isNotEmpty()) { "Введите имя пакета" }
 
+            val stdlib = StdlibClassifier.classify(rawName)
+            if (stdlib != null) {
+                return@runAppCatching PyPiPackageInfo(
+                    name = stdlib.name,
+                    latestVersion = "stdlib (Python 3.12)",
+                    summary = stdlib.description,
+                    compatibility = PackageCompatibility.BUNDLED_IN_APK,
+                    compatibilityNote = if (stdlib.hasTurtleCanvasShim) {
+                        "Стандартный модуль (Tk недоступен на Android). В Koto Studio работает встроенный Turtle Canvas."
+                    } else if (stdlib.requiresTkGui) {
+                        "Требуется Tcl/Tk GUI — не поддерживается на Android и не устанавливается через PyPI."
+                    } else {
+                        "Встроен в стандартную библиотеку Python 3.12 — установка не требуется."
+                    }
+                )
+            }
+
             val endpoint = if (requestedVersion.isNullOrBlank()) {
                 "https://pypi.org/pypi/$normalized/json"
             } else {
@@ -67,13 +84,13 @@ object PyPiClient {
 
             val (compatibility, note) = when {
                 normalized in BUNDLED_IN_APK ->
-                    PackageCompatibility.BUNDLED_IN_APK to "Уже встроен в APK через Chaquopy 17.2 (ARM64)."
+                    PackageCompatibility.BUNDLED_IN_APK to "Уже встроен в APK (Chaquopy 17.2)."
                 pureWheel != null ->
-                    PackageCompatibility.PURE_PYTHON_RUNTIME_OK to "Pure-Python wheel (py3-none-any): можно установить прямо сейчас в изолированную папку проекта."
+                    PackageCompatibility.PURE_PYTHON_RUNTIME_OK to "Совместим: pure-Python wheel (устанавливается напрямую в проект)."
                 normalized in NATIVE_ARM64_PACKAGES ->
-                    PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "Содержит нативные C/C++ расширения. Для Android ARM64 включите install(\"$normalized\") в app/build.gradle.kts (Chaquopy)."
+                    PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "Требуется нативная ARM64 сборка (C/C++). Нельзя установить как pure-Python wheel во время работы."
                 else ->
-                    PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "На PyPI не найден совместимый pure-Python wheel (none-any). Требуется ARM64 wheel на этапе сборки."
+                    PackageCompatibility.NATIVE_BUILD_TIME_ONLY to "Совместимый pure-Python wheel не найден на PyPI."
             }
 
             PyPiPackageInfo(

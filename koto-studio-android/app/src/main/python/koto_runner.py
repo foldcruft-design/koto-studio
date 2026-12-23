@@ -1,9 +1,10 @@
 """
-Koto Studio real CPython 3.12 runtime bridge (executed inside Chaquopy on Android).
+Koto Studio 2.0 real CPython 3.12 runtime bridge (executed inside Chaquopy on Android).
 Features:
 - Real UTF-8 stdout/stderr streaming via Kotlin sink callbacks.
 - Real interactive input() routed to Kotlin blocking input queue.
-- Real multi-file project cwd & isolated per-project site-packages on sys.path.
+- Real multi-file project cwd, isolated per-project site-packages, and env vars injection.
+- Android Turtle Canvas shim exposed cleanly as `turtle` (subset, no Tk GUI required).
 - Cooperative cancellation via sys.settrace so infinite loops stop cleanly.
 - Real traceback formatting on uncaught exceptions.
 """
@@ -14,6 +15,8 @@ import os
 import runpy
 import sys
 import traceback
+
+import koto_turtle
 
 
 class _KotoStopExecution(BaseException):
@@ -60,9 +63,9 @@ def _clean_project_modules(project_dir):
         sys.modules.pop(mod_name, None)
 
 
-def run_script(script_path, project_dir, site_packages_dir, args_java_list, sink):
+def run_script(script_path, project_dir, site_packages_dir, args_java_list, sink, env_java_map=None):
     """
-    Execute a Python script inside project_dir with isolated site_packages_dir.
+    Execute a Python script inside project_dir with isolated site_packages_dir and optional env vars.
     sink must provide:
       - onStdout(text: str)
       - onStderr(text: str)
@@ -77,6 +80,8 @@ def run_script(script_path, project_dir, site_packages_dir, args_java_list, sink
     orig_cwd = os.getcwd()
     orig_path = list(sys.path)
     orig_trace = sys.gettrace()
+    orig_turtle_mod = sys.modules.get("turtle")
+    saved_env = {}
 
     def _trace(frame, event, arg):
         if sink.isCancelled():
@@ -106,6 +111,18 @@ def run_script(script_path, project_dir, site_packages_dir, args_java_list, sink
         sys.stderr = _StreamingWriter(sink.onStderr)
         builtins.input = _koto_input
         sys.argv = [abs_script] + args
+
+        # Bind Android Turtle Canvas compatibility shim so basic `import turtle` works without Tk.
+        koto_turtle.reset()
+        koto_turtle._bind_emitter(sink.onStdout)
+        sys.modules["turtle"] = koto_turtle
+
+        # Inject per-configuration environment variables safely.
+        if env_java_map is not None:
+            for k in env_java_map.keySet():
+                key = str(k)
+                saved_env[key] = os.environ.get(key)
+                os.environ[key] = str(env_java_map.get(k))
 
         # Isolate module imports per run (supports multi-file edits without stale cache).
         _clean_project_modules(abs_project)
@@ -142,6 +159,16 @@ def run_script(script_path, project_dir, site_packages_dir, args_java_list, sink
         return 1
     finally:
         sys.settrace(orig_trace)
+        koto_turtle._bind_emitter(None)
+        if orig_turtle_mod is None:
+            sys.modules.pop("turtle", None)
+        else:
+            sys.modules["turtle"] = orig_turtle_mod
+        for key, prev_val in saved_env.items():
+            if prev_val is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = prev_val
         sys.stdout = orig_stdout
         sys.stderr = orig_stderr
         builtins.input = orig_input

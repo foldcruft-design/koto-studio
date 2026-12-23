@@ -501,6 +501,10 @@ dependencies {
 -keep class kotlinx.serialization.** { *; }
 -keep class com.koto.studio.domain.model.** { *; }
 -keep class com.koto.studio.integration.** { *; }
+-keep class com.koto.studio.preview.** { *; }
+-keep class com.koto.studio.runtime.** { *; }
+-keep class com.koto.studio.git.** { *; }
+-keep class com.koto.studio.packages.** { *; }
 -keep class com.chaquo.python.** { *; }
 -keep class com.koto.studio.python.** { *; }
 -dontwarn io.github.rosemoe.sora.**

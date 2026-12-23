@@ -13,7 +13,9 @@ import java.io.File
  * Coordinates real PyPI lookup, recursive pure-Python wheel installation, upgrades,
  * uninstall, and requirements.txt installation for a specific project directory.
  */
-class PackageManagerController {
+class PackageManagerController(
+    private val historyStore: InstallHistoryStore = InstallHistoryStore()
+) {
     suspend fun search(query: String): AppResult<PyPiPackageInfo> =
         withContext(Dispatchers.IO) { PyPiClient.fetchPackage(query.trim()) }
 
@@ -24,6 +26,18 @@ class PackageManagerController {
         onProgress: (PackageOperationState) -> Unit,
         visited: MutableSet<String> = mutableSetOf()
     ): AppResult<InstalledPackageRecord> = withContext(Dispatchers.IO) {
+        val stdlib = StdlibClassifier.classify(packageName)
+        if (stdlib != null) {
+            historyStore.record(projectDir, stdlib.name, "stdlib", PackageHistoryAction.STDLIB_INFO, stdlib.description)
+            val msg = if (stdlib.hasTurtleCanvasShim) {
+                "turtle — модуль stdlib (Tk не поддерживается на Android). Используйте встроенный Turtle Canvas."
+            } else {
+                "${stdlib.name} входит в стандартную библиотеку Python 3.12 и не требует установки с PyPI."
+            }
+            onProgress(PackageOperationState(false, stdlib.name, "Встроенный модуль", 100, lastLog = msg))
+            return@withContext AppResult.Failure(msg)
+        }
+
         val normalized = RequirementsParser.normalizeName(packageName)
         if (!visited.add(normalized)) {
             return@withContext AppResult.Failure("Циклическая зависимость пропущена: $packageName")
@@ -31,6 +45,7 @@ class PackageManagerController {
         onProgress(PackageOperationState(true, packageName, "Запрос метаданных PyPI…", 10))
         val infoRes = PyPiClient.fetchPackage(normalized, version)
         if (infoRes is AppResult.Failure) {
+            historyStore.record(projectDir, packageName, version.orEmpty(), PackageHistoryAction.ERROR, infoRes.message)
             onProgress(PackageOperationState(false, packageName, "Ошибка", 0, lastError = infoRes.message))
             return@withContext infoRes
         }
@@ -43,6 +58,7 @@ class PackageManagerController {
             }
             PackageCompatibility.NATIVE_BUILD_TIME_ONLY, PackageCompatibility.UNKNOWN -> {
                 val msg = "${info.name}: ${info.compatibilityNote}"
+                historyStore.record(projectDir, info.name, info.latestVersion, PackageHistoryAction.ERROR, msg)
                 onProgress(PackageOperationState(false, info.name, "Несовместим для runtime", 0, lastError = msg))
                 AppResult.Failure(msg)
             }
@@ -77,6 +93,13 @@ class PackageManagerController {
                         }
                     }
                     val installed = record ?: error("Не удалось сохранить пакет ${info.name}")
+                    historyStore.record(
+                        projectDir,
+                        installed.name,
+                        installed.version,
+                        PackageHistoryAction.INSTALL,
+                        "Установлено (${installed.files.size} файлов)"
+                    )
                     onProgress(
                         PackageOperationState(
                             busy = false,
@@ -89,6 +112,7 @@ class PackageManagerController {
                     AppResult.Success(installed)
                 } catch (t: Throwable) {
                     val err = "Ошибка установки ${info.name}: ${t.message ?: t.javaClass.simpleName}"
+                    historyStore.record(projectDir, info.name, info.latestVersion, PackageHistoryAction.ERROR, err)
                     onProgress(PackageOperationState(false, info.name, "Ошибка", 0, lastError = err))
                     AppResult.Failure(err, t)
                 }

@@ -101,6 +101,18 @@
       "name": "shellscript",
       "scopeName": "source.shell",
       "languageConfiguration": "textmate/configs/python.json"
+    },
+    {
+      "grammar": "textmate/grammars/lua.tmLanguage.json",
+      "name": "lua",
+      "scopeName": "source.lua",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/dockerfile.tmLanguage.json",
+      "name": "dockerfile",
+      "scopeName": "source.dockerfile",
+      "languageConfiguration": "textmate/configs/python.json"
     }
   ]
 }

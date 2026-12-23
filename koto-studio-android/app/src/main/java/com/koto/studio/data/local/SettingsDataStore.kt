@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -60,6 +61,17 @@ class SettingsDataStore(private val context: Context) {
         val DEFAULT_WORK_DIR = stringPreferencesKey("default_working_dir")
         val HIGH_REFRESH = booleanPreferencesKey("high_refresh_rate_mode")
         val LARGE_THRESHOLD_KB = intPreferencesKey("large_file_threshold_kb")
+        val GLASS_OPACITY = floatPreferencesKey("glass_opacity")
+        val GLASS_BLUR = floatPreferencesKey("glass_blur_dp")
+        val GLASS_REFRACTION = floatPreferencesKey("glass_refraction")
+        val REDUCED_GLASS = booleanPreferencesKey("reduced_glass_effects")
+        val SHOW_HIDDEN = booleanPreferencesKey("show_hidden_files")
+        val GIT_AUTHOR_NAME = stringPreferencesKey("git_author_name")
+        val GIT_AUTHOR_EMAIL = stringPreferencesKey("git_author_email")
+        val LAST_PROJECT_ID = stringPreferencesKey("last_opened_project_id")
+        val LAST_FILE_PATH = stringPreferencesKey("last_opened_file_path")
+        val AUTO_OPEN_LAST = booleanPreferencesKey("auto_open_last_project")
+        val CONFIRM_TRASH = booleanPreferencesKey("confirm_delete_to_trash")
     }
 
     val settingsFlow: Flow<StudioSettings> = context.kotoSettingsDataStore.data.map { prefs ->
@@ -106,7 +118,18 @@ class SettingsDataStore(private val context: Context) {
             defaultRunArgs = prefs[Keys.DEFAULT_RUN_ARGS].orEmpty(),
             defaultWorkingDir = prefs[Keys.DEFAULT_WORK_DIR].orEmpty(),
             highRefreshRateMode = prefs[Keys.HIGH_REFRESH] ?: true,
-            largeFileThresholdKb = (prefs[Keys.LARGE_THRESHOLD_KB] ?: 512).coerceIn(128, 4096)
+            largeFileThresholdKb = (prefs[Keys.LARGE_THRESHOLD_KB] ?: 512).coerceIn(128, 4096),
+            glassOpacity = (prefs[Keys.GLASS_OPACITY] ?: 0.78f).coerceIn(0.45f, 0.96f),
+            glassBlurDp = (prefs[Keys.GLASS_BLUR] ?: 18f).coerceIn(0f, 30f),
+            glassRefractionIntensity = (prefs[Keys.GLASS_REFRACTION] ?: 0.65f).coerceIn(0f, 1f),
+            reducedGlassEffects = prefs[Keys.REDUCED_GLASS] ?: false,
+            showHiddenFiles = prefs[Keys.SHOW_HIDDEN] ?: false,
+            gitAuthorName = prefs[Keys.GIT_AUTHOR_NAME]?.takeIf { it.isNotBlank() } ?: "Koto Developer",
+            gitAuthorEmail = prefs[Keys.GIT_AUTHOR_EMAIL].orEmpty(),
+            lastOpenedProjectId = prefs[Keys.LAST_PROJECT_ID].orEmpty(),
+            lastOpenedFilePath = prefs[Keys.LAST_FILE_PATH].orEmpty(),
+            autoOpenLastProject = prefs[Keys.AUTO_OPEN_LAST] ?: false,
+            confirmDeleteToTrash = prefs[Keys.CONFIRM_TRASH] ?: true
         )
     }
 
@@ -148,6 +171,17 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.DEFAULT_WORK_DIR] = settings.defaultWorkingDir
             prefs[Keys.HIGH_REFRESH] = settings.highRefreshRateMode
             prefs[Keys.LARGE_THRESHOLD_KB] = settings.largeFileThresholdKb.coerceIn(128, 4096)
+            prefs[Keys.GLASS_OPACITY] = settings.glassOpacity.coerceIn(0.45f, 0.96f)
+            prefs[Keys.GLASS_BLUR] = settings.glassBlurDp.coerceIn(0f, 30f)
+            prefs[Keys.GLASS_REFRACTION] = settings.glassRefractionIntensity.coerceIn(0f, 1f)
+            prefs[Keys.REDUCED_GLASS] = settings.reducedGlassEffects
+            prefs[Keys.SHOW_HIDDEN] = settings.showHiddenFiles
+            prefs[Keys.GIT_AUTHOR_NAME] = settings.gitAuthorName
+            prefs[Keys.GIT_AUTHOR_EMAIL] = settings.gitAuthorEmail
+            prefs[Keys.LAST_PROJECT_ID] = settings.lastOpenedProjectId
+            prefs[Keys.LAST_FILE_PATH] = settings.lastOpenedFilePath
+            prefs[Keys.AUTO_OPEN_LAST] = settings.autoOpenLastProject
+            prefs[Keys.CONFIRM_TRASH] = settings.confirmDeleteToTrash
         }
     }
 }

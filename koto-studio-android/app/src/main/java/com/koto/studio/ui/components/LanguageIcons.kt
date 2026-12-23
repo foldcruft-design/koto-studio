@@ -39,6 +39,8 @@ fun badgeForLanguage(language: CodeLanguage): LanguageBadgeSpec = when (language
     CodeLanguage.YAML -> LanguageBadgeSpec("YM", Color(0xFF47373B), Color(0xFFE5989B))
     CodeLanguage.MARKDOWN -> LanguageBadgeSpec("MD", Color(0xFF2D333B), Color(0xFFC9D1D9))
     CodeLanguage.BASH -> LanguageBadgeSpec("SH", Color(0xFF21422C), Color(0xFF7EE787))
+    CodeLanguage.LUA -> LanguageBadgeSpec("LU", Color(0xFF1F3B63), Color(0xFF8AB4F8))
+    CodeLanguage.DOCKERFILE -> LanguageBadgeSpec("DK", Color(0xFF1A435C), Color(0xFF76C7F0))
     CodeLanguage.PLAIN_TEXT -> LanguageBadgeSpec("TX", Color(0xFF2D333B), Color(0xFF9AA4B2))
 }
 
@@ -58,6 +60,8 @@ fun badgeForProjectLabel(label: String): LanguageBadgeSpec {
         "c++" in norm || "cpp" in norm -> CodeLanguage.CPP
         "rust" in norm -> CodeLanguage.RUST
         "go" in norm -> CodeLanguage.GO
+        "lua" in norm -> CodeLanguage.LUA
+        "docker" in norm -> CodeLanguage.DOCKERFILE
         "json" in norm -> CodeLanguage.JSON
         else -> CodeLanguage.PLAIN_TEXT
     }

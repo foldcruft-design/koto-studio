@@ -9,12 +9,19 @@ import androidx.compose.ui.unit.Density
 import com.koto.studio.domain.model.AccentColorOption
 import com.koto.studio.domain.model.AppThemeMode
 import com.koto.studio.domain.model.UiDensityOption
+import com.koto.studio.ui.glass.GlassConfig
+import com.koto.studio.ui.glass.LocalGlassConfig
 
 @Composable
 fun KotoStudioTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
     accentColor: AccentColorOption = AccentColorOption.BLUE,
     uiDensity: UiDensityOption = UiDensityOption.STANDARD,
+    glassOpacity: Float = 0.78f,
+    glassBlurDp: Float = 18f,
+    glassRefractionIntensity: Float = 0.65f,
+    reducedGlassEffects: Boolean = false,
+    animationsEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val isLight = themeMode == AppThemeMode.LIGHT
@@ -33,7 +40,18 @@ fun KotoStudioTheme(
         density = currentDensity.density * uiDensity.scale,
         fontScale = currentDensity.fontScale * uiDensity.scale
     )
-    CompositionLocalProvider(LocalDensity provides scaledDensity) {
+    val glassConfig = GlassConfig(
+        opacity = glassOpacity,
+        blurRadiusDp = glassBlurDp,
+        refractionIntensity = glassRefractionIntensity,
+        reducedEffects = reducedGlassEffects,
+        animationsEnabled = animationsEnabled,
+        isLightTheme = isLight
+    )
+    CompositionLocalProvider(
+        LocalDensity provides scaledDensity,
+        LocalGlassConfig provides glassConfig
+    ) {
         MaterialTheme(
             colorScheme = colors,
             typography = KotoTypography,

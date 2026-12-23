@@ -8,9 +8,14 @@ import com.koto.studio.data.repository.ProjectRepositoryImpl
 import com.koto.studio.data.repository.SettingsRepositoryImpl
 import com.koto.studio.filesystem.StandaloneFilesManager
 import com.koto.studio.filesystem.TrashManager
+import com.koto.studio.git.GitWorkspaceManager
+import com.koto.studio.integration.companion.CompanionWorkspaceService
+import com.koto.studio.integration.companion.LocalCompanionWorkspaceService
+import com.koto.studio.packages.InstallHistoryStore
 import com.koto.studio.packages.PackageManagerController
 import com.koto.studio.projects.ProjectManager
 import com.koto.studio.python.PythonRuntimeManager
+import com.koto.studio.runtime.RunConfigurationStore
 import com.koto.studio.runtime.RunManager
 import com.koto.studio.settings.ProjectSessionStore
 
@@ -35,7 +40,15 @@ class KotoStudioApp : Application() {
         private set
     lateinit var runManager: RunManager
         private set
+    lateinit var runConfigStore: RunConfigurationStore
+        private set
     lateinit var packageController: PackageManagerController
+        private set
+    lateinit var installHistoryStore: InstallHistoryStore
+        private set
+    lateinit var gitManager: GitWorkspaceManager
+        private set
+    lateinit var companionService: CompanionWorkspaceService
         private set
     lateinit var sessionStore: ProjectSessionStore
         private set
@@ -50,16 +63,21 @@ class KotoStudioApp : Application() {
             draftDao = database.unsavedDraftDao()
         )
         settingsRepository = SettingsRepositoryImpl(settingsDataStore)
+        gitManager = GitWorkspaceManager()
         projectManager = ProjectManager(
             context = this,
             projectRepository = projectRepository,
-            historyRepository = fileHistoryRepository
+            historyRepository = fileHistoryRepository,
+            gitManager = gitManager
         )
         trashManager = TrashManager(this)
         standaloneFilesManager = StandaloneFilesManager(this)
         pythonRuntime = PythonRuntimeManager(this)
         runManager = RunManager(pythonRuntime)
-        packageController = PackageManagerController()
+        runConfigStore = RunConfigurationStore()
+        installHistoryStore = InstallHistoryStore()
+        packageController = PackageManagerController(installHistoryStore)
+        companionService = LocalCompanionWorkspaceService()
         sessionStore = ProjectSessionStore(this)
     }
 }
