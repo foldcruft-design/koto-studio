@@ -108,7 +108,7 @@ export const BuildGuideView: React.FC<BuildGuideViewProps> = ({
           {GRADLE_COMMANDS}
         </pre>
         <p className="text-[12.5px] text-[var(--koto-text-muted)]">
-          В текущей веб-среде JDK и Android SDK не установлены, поэтому локальная компиляция Gradle здесь не запускалась. Загрузите содержимое архива в GitHub — workflow <span className="font-mono text-[var(--koto-text)]">.github/workflows/build.yml</span> автоматически выполнит все проверки, тесты, Android Lint и опубликует Debug APK в Artifacts.
+          Файлы <span className="font-mono text-[var(--koto-text)]">.github/workflows/build.yml</span> и <span className="font-mono text-[var(--koto-text)]">release-apk.yml</span> добавлены в корень репозитория (автоматически собирают <span className="font-mono text-[var(--koto-text)]">koto-studio-android/</span> при любом push) и в корень архива <span className="font-mono text-[var(--koto-text)]">Koto-Studio-0.1.zip</span>.
         </p>
       </section>
 

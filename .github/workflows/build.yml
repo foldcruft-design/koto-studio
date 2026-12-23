@@ -1,0 +1,121 @@
+name: Build Koto Studio APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: koto-studio-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-build-debug:
+    name: Verify, Test, Lint & Build Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    defaults:
+      run:
+        working-directory: koto-studio-android
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK (API 35)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
+
+      - name: Set up Gradle 8.10.2 with caching
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+          cache-read-only: false
+
+      - name: Ensure gradlew is executable
+        run: chmod +x ./gradlew
+
+      - name: Verify project structure
+        id: check_project
+        run: |
+          echo "Checking required Gradle and manifest files..."
+          test -f settings.gradle.kts
+          test -f build.gradle.kts
+          test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
+          test -f gradle/libs.versions.toml
+          echo "Project structure OK"
+
+      - name: Compile Debug Kotlin
+        id: compile_kotlin
+        run: gradle :app:compileDebugKotlin --stacktrace --no-daemon
+
+      - name: Compile Unit Tests Kotlin
+        id: compile_tests
+        run: gradle :app:compileDebugUnitTestKotlin --stacktrace --no-daemon
+
+      - name: Run Unit Tests
+        id: unit_tests
+        run: gradle :app:testDebugUnitTest --stacktrace --no-daemon
+
+      - name: Run Android Lint
+        id: android_lint
+        run: gradle :app:lintDebug --stacktrace --no-daemon
+
+      - name: Assemble Debug APK
+        id: assemble_apk
+        run: gradle :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Koto-Studio-0.1-debug-apk
+          path: koto-studio-android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Lint & Test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Koto-Studio-0.1-reports
+          path: |
+            koto-studio-android/app/build/reports/tests/testDebugUnitTest/
+            koto-studio-android/app/build/reports/lint-results-debug.html
+            koto-studio-android/app/build/reports/lint-results-debug.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publish build summary
+        if: always()
+        run: |
+          {
+            echo "## Koto Studio Build Summary"
+            echo ""
+            echo "| Step | Result |"
+            echo "| --- | --- |"
+            echo "| Project Check | ${{ steps.check_project.outcome }} |"
+            echo "| Compile Kotlin | ${{ steps.compile_kotlin.outcome }} |"
+            echo "| Compile Unit Tests | ${{ steps.compile_tests.outcome }} |"
+            echo "| Unit Tests | ${{ steps.unit_tests.outcome }} |"
+            echo "| Android Lint | ${{ steps.android_lint.outcome }} |"
+            echo "| Assemble Debug APK | ${{ steps.assemble_apk.outcome }} |"
+            echo ""
+            if [ "${{ steps.assemble_apk.outcome }}" = "success" ]; then
+              APK_SIZE=$(du -h app/build/outputs/apk/debug/*.apk | head -n 1 | cut -f1)
+              echo "**Debug APK ready:** \`$APK_SIZE\` (artifact \`Koto-Studio-0.1-debug-apk\`)"
+            else
+              echo "**Build failed.** Check the failed step logs and uploaded lint/test reports."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -190,9 +190,7 @@ exit /b 1
 
 on:
   push:
-    branches: [ main, master, develop ]
   pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:

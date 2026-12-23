@@ -42,12 +42,11 @@ def main() -> None:
         if rel_path == "gradlew":
             target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
-    # Create ZIP archive with Unix permissions preserved (so gradlew stays executable)
+    # Create ZIP archive with Unix permissions preserved (flat root so .github/workflows/build.yml works immediately)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for rel_path in sorted(all_files.keys()):
             src = out_dir / rel_path
-            arcname = f"Koto-Studio-0.1/{rel_path}"
-            zi = zipfile.ZipInfo(arcname)
+            zi = zipfile.ZipInfo(rel_path)
             zi.compress_type = zipfile.ZIP_DEFLATED
             mode = 0o755 if rel_path == "gradlew" else 0o644
             zi.external_attr = (stat.S_IFREG | mode) << 16
