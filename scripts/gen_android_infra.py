@@ -116,9 +116,9 @@ androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "w
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serializationJson" }
-sora-editor-bom = { group = "io.github.rosemoe", name = "editor-bom", version.ref = "soraEditor" }
-sora-editor = { group = "io.github.rosemoe", name = "editor" }
-sora-language-java = { group = "io.github.rosemoe", name = "language-java" }
+sora-editor-bom = { group = "io.github.Rosemoe.sora-editor", name = "bom", version.ref = "soraEditor" }
+sora-editor = { group = "io.github.Rosemoe.sora-editor", name = "editor" }
+sora-language-java = { group = "io.github.Rosemoe.sora-editor", name = "language-java" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }

@@ -57,6 +57,10 @@ jobs:
           test -f gradle/libs.versions.toml
           echo "Project structure OK"
 
+      - name: Verify debug dependencies resolution
+        id: check_deps
+        run: gradle :app:dependencies --configuration debugCompileClasspath --no-daemon
+
       - name: Compile Debug Kotlin
         id: compile_kotlin
         run: gradle :app:compileDebugKotlin --stacktrace --no-daemon
