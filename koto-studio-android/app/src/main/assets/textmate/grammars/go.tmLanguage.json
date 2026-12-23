@@ -1,0 +1,58 @@
+{
+  "name": "Go",
+  "scopeName": "source.go",
+  "patterns": [
+    {
+      "name": "comment.line.double-slash",
+      "match": "//.*$"
+    },
+    {
+      "name": "comment.block",
+      "begin": "/\\*",
+      "end": "\\*/"
+    },
+    {
+      "name": "string.quoted.double",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.single",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "keyword.control",
+      "match": "\\b(package|import|func|type|struct|interface|var|const|if|else|for|range|switch|case|default|return|break|continue|defer|go|chan|select|fallthrough|map|true|false|nil)\\b"
+    },
+    {
+      "name": "support.type",
+      "match": "\\b(int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|float32|float64|bool|string|byte|rune|error|any)\\b"
+    },
+    {
+      "name": "entity.name.function",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    {
+      "name": "constant.numeric",
+      "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFlLuU]?\\b"
+    },
+    {
+      "name": "string.quoted.triple",
+      "begin": "`",
+      "end": "`"
+    }
+  ]
+}

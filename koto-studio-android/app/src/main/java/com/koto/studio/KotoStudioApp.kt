@@ -6,7 +6,11 @@ import com.koto.studio.data.local.SettingsDataStore
 import com.koto.studio.data.repository.FileHistoryRepositoryImpl
 import com.koto.studio.data.repository.ProjectRepositoryImpl
 import com.koto.studio.data.repository.SettingsRepositoryImpl
+import com.koto.studio.packages.PackageManagerController
 import com.koto.studio.projects.ProjectManager
+import com.koto.studio.python.PythonRuntimeManager
+import com.koto.studio.runtime.RunManager
+import com.koto.studio.settings.ProjectSessionStore
 
 class KotoStudioApp : Application() {
     lateinit var database: KotoDatabase
@@ -20,6 +24,14 @@ class KotoStudioApp : Application() {
     lateinit var settingsRepository: SettingsRepositoryImpl
         private set
     lateinit var projectManager: ProjectManager
+        private set
+    lateinit var pythonRuntime: PythonRuntimeManager
+        private set
+    lateinit var runManager: RunManager
+        private set
+    lateinit var packageController: PackageManagerController
+        private set
+    lateinit var sessionStore: ProjectSessionStore
         private set
 
     override fun onCreate() {
@@ -37,5 +49,9 @@ class KotoStudioApp : Application() {
             projectRepository = projectRepository,
             historyRepository = fileHistoryRepository
         )
+        pythonRuntime = PythonRuntimeManager(this)
+        runManager = RunManager(pythonRuntime)
+        packageController = PackageManagerController()
+        sessionStore = ProjectSessionStore(this)
     }
 }

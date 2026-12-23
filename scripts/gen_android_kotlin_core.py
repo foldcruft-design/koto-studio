@@ -14,7 +14,11 @@ import com.koto.studio.data.local.SettingsDataStore
 import com.koto.studio.data.repository.FileHistoryRepositoryImpl
 import com.koto.studio.data.repository.ProjectRepositoryImpl
 import com.koto.studio.data.repository.SettingsRepositoryImpl
+import com.koto.studio.packages.PackageManagerController
 import com.koto.studio.projects.ProjectManager
+import com.koto.studio.python.PythonRuntimeManager
+import com.koto.studio.runtime.RunManager
+import com.koto.studio.settings.ProjectSessionStore
 
 class KotoStudioApp : Application() {
     lateinit var database: KotoDatabase
@@ -28,6 +32,14 @@ class KotoStudioApp : Application() {
     lateinit var settingsRepository: SettingsRepositoryImpl
         private set
     lateinit var projectManager: ProjectManager
+        private set
+    lateinit var pythonRuntime: PythonRuntimeManager
+        private set
+    lateinit var runManager: RunManager
+        private set
+    lateinit var packageController: PackageManagerController
+        private set
+    lateinit var sessionStore: ProjectSessionStore
         private set
 
     override fun onCreate() {
@@ -45,6 +57,10 @@ class KotoStudioApp : Application() {
             projectRepository = projectRepository,
             historyRepository = fileHistoryRepository
         )
+        pythonRuntime = PythonRuntimeManager(this)
+        runManager = RunManager(pythonRuntime)
+        packageController = PackageManagerController()
+        sessionStore = ProjectSessionStore(this)
     }
 }
 """,
@@ -1192,21 +1208,30 @@ import android.graphics.Color
 import android.graphics.Typeface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.koto.studio.domain.model.AppThemeMode
 import com.koto.studio.domain.model.CodeLanguage
+import com.koto.studio.domain.model.EditorFontFamily
 import com.koto.studio.domain.model.StudioSettings
+import com.koto.studio.domain.model.SyntaxColorScheme
 import io.github.rosemoe.sora.event.ContentChangeEvent
+import io.github.rosemoe.sora.event.SelectionChangeEvent
 import io.github.rosemoe.sora.lang.EmptyLanguage
 import io.github.rosemoe.sora.langs.java.JavaLanguage
+import io.github.rosemoe.sora.langs.textmate.TextMateColorScheme
+import io.github.rosemoe.sora.langs.textmate.TextMateLanguage
+import io.github.rosemoe.sora.langs.textmate.registry.ThemeRegistry
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 
 /**
- * Production AndroidView wrapper around open-source Rosemoe Sora Editor (Canvas-based).
- * Avoids using basic TextField for large source files while keeping Compose state reactive.
+ * Production AndroidView wrapper around Rosemoe Sora Editor 0.23.6 (Canvas-based)
+ * with bundled offline TextMate grammars/themes, live callback forwarding via
+ * rememberUpdatedState (prevents tab-switch corruption), and cursor persistence.
  */
 @Composable
 fun SoraCodeEditorHost(
@@ -1214,47 +1239,86 @@ fun SoraCodeEditorHost(
     language: CodeLanguage,
     settings: StudioSettings,
     fileKey: String,
+    initialCursorLine: Int = 1,
+    initialCursorColumn: Int = 1,
     modifier: Modifier = Modifier,
-    onTextChanged: (String) -> Unit,
+    onTextChanged: (String, String) -> Unit,
+    onCursorChanged: (String, Int, Int) -> Unit = { _, _, _ -> },
     onEditorReady: (CodeEditor) -> Unit = {}
 ) {
+    val currentFileKey by rememberUpdatedState(fileKey)
+    val currentOnTextChanged by rememberUpdatedState(onTextChanged)
+    val currentOnCursorChanged by rememberUpdatedState(onCursorChanged)
     val lastBoundKey = remember { arrayOf("") }
     val lastBoundLanguage = remember { arrayOf<CodeLanguage?>(null) }
+    val lastBoundTheme = remember { arrayOf("") }
     val ignoreChange = remember { booleanArrayOf(false) }
 
     AndroidView(
         modifier = modifier,
         factory = { context ->
+            TextMateManager.ensureInitialized(context)
             CodeEditor(context).apply {
-                typefaceText = Typeface.MONOSPACE
+                typefaceText = resolveTypeface(settings.fontFamily)
                 subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
                     if (!ignoreChange[0]) {
-                        onTextChanged(this.text.toString())
+                        currentOnTextChanged(currentFileKey, this.text.toString())
                     }
                 }
-                applyKotoTheme(settings.themeMode, settings.highlightCurrentLine)
+                subscribeEvent(SelectionChangeEvent::class.java) { _, _ ->
+                    if (!ignoreChange[0]) {
+                        val line = (this.cursor.leftLine + 1).coerceAtLeast(1)
+                        val col = (this.cursor.leftColumn + 1).coerceAtLeast(1)
+                        currentOnCursorChanged(currentFileKey, line, col)
+                    }
+                }
+                applyKotoTheme(settings.themeMode, settings.colorScheme, settings.highlightCurrentLine)
                 onEditorReady(this)
             }
         },
         update = { editor ->
+            editor.typefaceText = resolveTypeface(settings.fontFamily)
             editor.setTextSize(settings.fontSizeSp.toFloat())
             editor.setWordwrap(settings.wordWrap)
-            editor.applyKotoTheme(settings.themeMode, settings.highlightCurrentLine)
+
+            val themeSignature = "${settings.themeMode.name}:${settings.colorScheme.name}:${settings.highlightCurrentLine}"
+            if (lastBoundTheme[0] != themeSignature) {
+                editor.applyKotoTheme(settings.themeMode, settings.colorScheme, settings.highlightCurrentLine)
+                lastBoundTheme[0] = themeSignature
+            }
 
             if (lastBoundLanguage[0] != language) {
-                val languageInstance = when (language) {
-                    CodeLanguage.JAVA, CodeLanguage.KOTLIN, CodeLanguage.GRADLE -> JavaLanguage()
+                val scope = TextMateManager.scopeForLanguage(language)
+                val languageInstance = when {
+                    language == CodeLanguage.JAVA -> JavaLanguage()
+                    scope != null && TextMateManager.isReady ->
+                        runCatching { TextMateLanguage.create(scope, true) }.getOrElse { EmptyLanguage() }
                     else -> EmptyLanguage()
                 }
                 editor.setEditorLanguage(languageInstance)
                 lastBoundLanguage[0] = language
             }
 
-            if (lastBoundKey[0] != fileKey || editor.text.toString() != text) {
+            if (lastBoundKey[0] != fileKey) {
                 ignoreChange[0] = true
                 editor.setText(text)
+                val lineCount = editor.text.lineCount.coerceAtLeast(1)
+                val targetLine = (initialCursorLine - 1).coerceIn(0, lineCount - 1)
+                val maxCol = editor.text.getColumnCount(targetLine).coerceAtLeast(0)
+                val targetCol = (initialCursorColumn - 1).coerceIn(0, maxCol)
+                runCatching { editor.setSelection(targetLine, targetCol) }
                 ignoreChange[0] = false
                 lastBoundKey[0] = fileKey
+            } else if (editor.text.toString() != text) {
+                val prevLine = editor.cursor.leftLine
+                val prevCol = editor.cursor.leftColumn
+                ignoreChange[0] = true
+                editor.setText(text)
+                val lineCount = editor.text.lineCount.coerceAtLeast(1)
+                val safeLine = prevLine.coerceIn(0, lineCount - 1)
+                val maxCol = editor.text.getColumnCount(safeLine).coerceAtLeast(0)
+                runCatching { editor.setSelection(safeLine, prevCol.coerceIn(0, maxCol)) }
+                ignoreChange[0] = false
             }
         }
     )
@@ -1266,10 +1330,23 @@ fun SoraCodeEditorHost(
     }
 }
 
+private fun resolveTypeface(family: EditorFontFamily): Typeface = when (family) {
+    EditorFontFamily.JETBRAINS_MONO,
+    EditorFontFamily.SOURCE_CODE_PRO,
+    EditorFontFamily.SYSTEM_MONO -> Typeface.MONOSPACE
+}
+
 private fun CodeEditor.applyKotoTheme(
     themeMode: AppThemeMode,
+    colorSchemePref: SyntaxColorScheme,
     highlightCurrentLine: Boolean
 ) {
+    if (TextMateManager.isReady) {
+        TextMateManager.selectTheme(themeMode, colorSchemePref)
+        runCatching {
+            this.colorScheme = TextMateColorScheme.create(ThemeRegistry.getInstance())
+        }
+    }
     val scheme = colorScheme
     when (themeMode) {
         AppThemeMode.DARK -> {
@@ -1320,9 +1397,9 @@ object ProjectTemplates {
                 "README.md" to "# $safeName\\n\\nСоздано в Koto Studio.\\n"
             )
             ProjectTemplateType.PYTHON -> mapOf(
-                "main.py" to "def main():\\n    print(\\"Привет из $safeName!\\")\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n",
-                "requirements.txt" to "# Добавьте зависимости проекта\\n",
-                "README.md" to "# $safeName (Python)\\n\\nЗапуск: `python3 main.py` (требуется внешний интерпретатор Python).\\n"
+                "main.py" to "def main():\\n    name = input(\\"Как вас зовут? \\")\\n    print(f\\"Привет из $safeName, {name}!\\")\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n",
+                "requirements.txt" to "# Добавьте pure-Python зависимости (например: colorama)\\n# requests, rich и sympy уже встроены в APK (Chaquopy 17.2).\\n",
+                "README.md" to "# $safeName (Python 3.12)\\n\\nНажмите кнопку Run в верхней панели Koto Studio — скрипт выполнится на встроенном CPython 3.12 (Chaquopy ARM64) с интерактивным `input()`.\\n"
             )
             ProjectTemplateType.WEB -> mapOf(
                 "index.html" to "<!doctype html>\\n<html lang=\\"ru\\">\\n<head>\\n  <meta charset=\\"UTF-8\\" />\\n  <meta name=\\"viewport\\" content=\\"width=device-width, initial-scale=1.0\\" />\\n  <title>$safeName</title>\\n  <link rel=\\"stylesheet\\" href=\\"styles.css\\" />\\n</head>\\n<body>\\n  <main class=\\"card\\">\\n    <h1>$safeName</h1>\\n    <p>Интерактивный веб-проект в Koto Studio.</p>\\n    <button id=\\"actionBtn\\">Нажать</button>\\n    <p id=\\"output\\"></p>\\n  </main>\\n  <script src=\\"app.js\\"></script>\\n</body>\\n</html>\\n",

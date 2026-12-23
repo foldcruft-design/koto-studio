@@ -1,0 +1,106 @@
+{
+  "languages": [
+    {
+      "grammar": "textmate/grammars/python.tmLanguage.json",
+      "name": "python",
+      "scopeName": "source.python",
+      "languageConfiguration": "textmate/configs/python.json"
+    },
+    {
+      "grammar": "textmate/grammars/kotlin.tmLanguage.json",
+      "name": "kotlin",
+      "scopeName": "source.kotlin",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/javascript.tmLanguage.json",
+      "name": "javascript",
+      "scopeName": "source.js",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/typescript.tmLanguage.json",
+      "name": "typescript",
+      "scopeName": "source.ts",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/html.tmLanguage.json",
+      "name": "html",
+      "scopeName": "text.html.basic",
+      "languageConfiguration": "textmate/configs/markup.json"
+    },
+    {
+      "grammar": "textmate/grammars/css.tmLanguage.json",
+      "name": "css",
+      "scopeName": "source.css",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/c.tmLanguage.json",
+      "name": "c",
+      "scopeName": "source.c",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/cpp.tmLanguage.json",
+      "name": "cpp",
+      "scopeName": "source.cpp",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/rust.tmLanguage.json",
+      "name": "rust",
+      "scopeName": "source.rust",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/go.tmLanguage.json",
+      "name": "go",
+      "scopeName": "source.go",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/php.tmLanguage.json",
+      "name": "php",
+      "scopeName": "source.php",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/sql.tmLanguage.json",
+      "name": "sql",
+      "scopeName": "source.sql",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/json.tmLanguage.json",
+      "name": "json",
+      "scopeName": "source.json",
+      "languageConfiguration": "textmate/configs/c-like.json"
+    },
+    {
+      "grammar": "textmate/grammars/xml.tmLanguage.json",
+      "name": "xml",
+      "scopeName": "text.xml",
+      "languageConfiguration": "textmate/configs/markup.json"
+    },
+    {
+      "grammar": "textmate/grammars/yaml.tmLanguage.json",
+      "name": "yaml",
+      "scopeName": "source.yaml",
+      "languageConfiguration": "textmate/configs/python.json"
+    },
+    {
+      "grammar": "textmate/grammars/markdown.tmLanguage.json",
+      "name": "markdown",
+      "scopeName": "text.html.markdown",
+      "languageConfiguration": "textmate/configs/markup.json"
+    },
+    {
+      "grammar": "textmate/grammars/bash.tmLanguage.json",
+      "name": "shellscript",
+      "scopeName": "source.shell",
+      "languageConfiguration": "textmate/configs/python.json"
+    }
+  ]
+}

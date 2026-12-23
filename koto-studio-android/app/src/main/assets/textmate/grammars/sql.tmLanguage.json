@@ -1,0 +1,53 @@
+{
+  "name": "SQL",
+  "scopeName": "source.sql",
+  "patterns": [
+    {
+      "name": "comment.line.double-dash",
+      "match": "--.*$"
+    },
+    {
+      "name": "comment.block",
+      "begin": "/\\*",
+      "end": "\\*/"
+    },
+    {
+      "name": "string.quoted.double",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.single",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "keyword.control",
+      "match": "(?i)\\b(SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|ALTER|DROP|PRIMARY|KEY|FOREIGN|REFERENCES|JOIN|LEFT|RIGHT|INNER|OUTER|ON|ORDER|BY|GROUP|HAVING|LIMIT|OFFSET|AS|AND|OR|NOT|NULL|DISTINCT|INDEX|UNIQUE|TRANSACTION|COMMIT|ROLLBACK)\\b"
+    },
+    {
+      "name": "support.type",
+      "match": "(?i)\\b(INTEGER|INT|BIGINT|TEXT|VARCHAR|BOOLEAN|REAL|FLOAT|DOUBLE|BLOB|TIMESTAMP|DATE)\\b"
+    },
+    {
+      "name": "entity.name.function",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    {
+      "name": "constant.numeric",
+      "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFlLuU]?\\b"
+    }
+  ]
+}

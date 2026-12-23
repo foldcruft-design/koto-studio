@@ -1,0 +1,27 @@
+{
+  "name": "Markdown",
+  "scopeName": "text.html.markdown",
+  "patterns": [
+    {
+      "name": "keyword.control",
+      "match": "^#{1,6}\\s+.*$"
+    },
+    {
+      "name": "string.quoted.triple",
+      "begin": "```",
+      "end": "```"
+    },
+    {
+      "name": "string.quoted.single",
+      "match": "`[^`]+`"
+    },
+    {
+      "name": "entity.name.tag",
+      "match": "\\[[^\\]]+\\]\\([^)]+\\)"
+    },
+    {
+      "name": "support.type",
+      "match": "\\*\\*[^*]+\\*\\*"
+    }
+  ]
+}

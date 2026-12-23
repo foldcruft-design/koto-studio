@@ -1,0 +1,61 @@
+{
+  "name": "PHP",
+  "scopeName": "source.php",
+  "patterns": [
+    {
+      "name": "comment.line.number-sign",
+      "match": "#.*$"
+    },
+    {
+      "name": "comment.line.double-slash",
+      "match": "//.*$"
+    },
+    {
+      "name": "comment.block",
+      "begin": "/\\*",
+      "end": "\\*/"
+    },
+    {
+      "name": "string.quoted.double",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.single",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "keyword.control",
+      "match": "\\b(php|function|class|interface|trait|extends|implements|public|private|protected|static|return|if|elseif|else|foreach|for|while|switch|case|break|continue|use|namespace|new|echo|print|try|catch|finally|throw|true|false|null)\\b"
+    },
+    {
+      "name": "support.type",
+      "match": "\\b(int|float|string|bool|array|object|void|mixed|callable)\\b"
+    },
+    {
+      "name": "entity.name.function",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    {
+      "name": "constant.numeric",
+      "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFlLuU]?\\b"
+    },
+    {
+      "name": "entity.other.attribute-name",
+      "match": "\\$[A-Za-z_][A-Za-z0-9_]*"
+    }
+  ]
+}

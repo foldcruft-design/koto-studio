@@ -58,6 +58,8 @@ fun HomeScreen(
 ) {
     var search by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<ProjectRecord?>(null) }
+    var renameInput by remember { mutableStateOf("") }
     val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
 
     val filtered = remember(projects, search) {
@@ -151,7 +153,8 @@ fun HomeScreen(
                                     text = { Text("Переименовать") },
                                     onClick = {
                                         menuOpen = false
-                                        onRenameProject(project, "${project.name} (копия)")
+                                        renameInput = project.name
+                                        renameTarget = project
                                     }
                                 )
                                 DropdownMenuItem(
@@ -174,6 +177,34 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    renameTarget?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Переименовать проект") },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    singleLine = true,
+                    label = { Text("Новое название") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = renameInput.isNotBlank(),
+                    onClick = {
+                        renameTarget = null
+                        onRenameProject(target, renameInput.trim())
+                    }
+                ) { Text("Сохранить") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { renameTarget = null }) { Text("Отмена") }
+            }
+        )
     }
 
     if (showCreate) {

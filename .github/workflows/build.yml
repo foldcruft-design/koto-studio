@@ -32,6 +32,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Python 3.12 (required by Chaquopy 17.2)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Set up Android SDK (API 35)
         uses: android-actions/setup-android@v3
         with:
@@ -84,7 +89,7 @@ jobs:
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Koto-Studio-0.1-debug-apk
+          name: Koto-Studio-0.2-debug-apk
           path: koto-studio-android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -93,7 +98,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Koto-Studio-0.1-reports
+          name: Koto-Studio-0.2-reports
           path: |
             koto-studio-android/app/build/reports/tests/testDebugUnitTest/
             koto-studio-android/app/build/reports/lint-results-debug.html
@@ -105,7 +110,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Koto Studio Build Summary"
+            echo "## Koto Studio 0.2 Build Summary"
             echo ""
             echo "| Step | Result |"
             echo "| --- | --- |"
@@ -118,7 +123,7 @@ jobs:
             echo ""
             if [ "${{ steps.assemble_apk.outcome }}" = "success" ]; then
               APK_SIZE=$(du -h app/build/outputs/apk/debug/*.apk | head -n 1 | cut -f1)
-              echo "**Debug APK ready:** \`$APK_SIZE\` (artifact \`Koto-Studio-0.1-debug-apk\`)"
+              echo "**Debug APK ready:** \`$APK_SIZE\` (artifact \`Koto-Studio-0.2-debug-apk\`)"
             else
               echo "**Build failed.** Check the failed step logs and uploaded lint/test reports."
             fi

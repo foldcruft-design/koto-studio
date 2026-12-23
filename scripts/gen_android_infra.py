@@ -64,6 +64,7 @@ include(":app")
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.ksp) apply false
+    alias(libs.plugins.chaquopy) apply false
 }
 """,
         "gradle.properties": """org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8
@@ -89,6 +90,7 @@ documentfile = "1.0.1"
 webkit = "1.12.1"
 serializationJson = "1.7.3"
 soraEditor = "0.23.6"
+chaquopy = "17.2.0"
 junit = "4.13.2"
 mockk = "1.13.13"
 turbine = "1.2.0"
@@ -119,6 +121,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 sora-editor-bom = { group = "io.github.Rosemoe.sora-editor", name = "bom", version.ref = "soraEditor" }
 sora-editor = { group = "io.github.Rosemoe.sora-editor", name = "editor" }
 sora-language-java = { group = "io.github.Rosemoe.sora-editor", name = "language-java" }
+sora-language-textmate = { group = "io.github.Rosemoe.sora-editor", name = "language-textmate" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
@@ -129,6 +132,7 @@ kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+chaquopy = { id = "com.chaquo.python", version.ref = "chaquopy" }
 """,
         "gradle/wrapper/gradle-wrapper.properties": """distributionBase=GRADLE_USER_HOME
 distributionPath=wrapper/dists
@@ -216,6 +220,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Python 3.12 (required by Chaquopy 17.2)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Set up Android SDK (API 35)
         uses: android-actions/setup-android@v3
         with:
@@ -264,7 +273,7 @@ jobs:
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Koto-Studio-0.1-debug-apk
+          name: Koto-Studio-0.2-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -273,7 +282,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Koto-Studio-0.1-reports
+          name: Koto-Studio-0.2-reports
           path: |
             app/build/reports/tests/testDebugUnitTest/
             app/build/reports/lint-results-debug.html
@@ -285,7 +294,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Koto Studio Build Summary"
+            echo "## Koto Studio 0.2 Build Summary"
             echo ""
             echo "| Step | Result |"
             echo "| --- | --- |"
@@ -298,7 +307,7 @@ jobs:
             echo ""
             if [ "${{ steps.assemble_apk.outcome }}" = "success" ]; then
               APK_SIZE=$(du -h app/build/outputs/apk/debug/*.apk | head -n 1 | cut -f1)
-              echo "**Debug APK ready:** \`$APK_SIZE\` (artifact \`Koto-Studio-0.1-debug-apk\`)"
+              echo "**Debug APK ready:** \`$APK_SIZE\` (artifact \`Koto-Studio-0.2-debug-apk\`)"
             else
               echo "**Build failed.** Check the failed step logs and uploaded lint/test reports."
             fi
@@ -323,6 +332,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: android-actions/setup-android@v3
         with:
           packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
@@ -342,6 +354,7 @@ jobs:
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.chaquopy)
 }
 
 android {
@@ -352,8 +365,12 @@ android {
         applicationId = "com.koto.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -386,6 +403,7 @@ android {
         jvmTarget = "17"
         freeCompilerArgs += listOf(
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+            "-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi",
             "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi"
         )
     }
@@ -412,6 +430,24 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        buildPython("python3.12")
+        pip {
+            // Prebuilt/bundled packages ready offline inside APK.
+            // Pure-Python packages can also be installed at runtime via Packages panel (PyPI).
+            // Heavy native packages (numpy, pillow, matplotlib) can be enabled here for ARM64 APK builds:
+            // install("numpy")
+            // install("pillow")
+            // install("matplotlib")
+            install("requests")
+            install("rich")
+            install("sympy")
+        }
     }
 }
 
@@ -443,10 +479,11 @@ dependencies {
     // Sandboxed Web Preview
     implementation(libs.androidx.webkit)
 
-    // Open-source high-performance Canvas code editor (Sora Editor)
+    // Open-source high-performance Canvas code editor (Sora Editor + TextMate)
     implementation(platform(libs.sora.editor.bom))
     implementation(libs.sora.editor)
     implementation(libs.sora.language.java)
+    implementation(libs.sora.language.textmate)
 
     // Debug tooling
     debugImplementation(libs.androidx.ui.tooling)
@@ -463,10 +500,15 @@ dependencies {
 -keep class kotlinx.serialization.** { *; }
 -keep class com.koto.studio.domain.model.** { *; }
 -keep class com.koto.studio.integration.** { *; }
+-keep class com.chaquo.python.** { *; }
+-keep class com.koto.studio.python.** { *; }
 -dontwarn io.github.rosemoe.sora.**
 """,
         "app/src/main/AndroidManifest.xml": """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Needed strictly for runtime PyPI package installs and user network scripts. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- No broad MANAGE_EXTERNAL_STORAGE permission. Uses Storage Access Framework. -->
     <application
@@ -577,23 +619,24 @@ dependencies {
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>
 """,
-        "README.md": """# Koto Studio 0.1
+        "README.md": """# Koto Studio 0.2
 
 Самостоятельное нативное Android-приложение (Kotlin + Jetpack Compose + Material 3) — мобильная IDE для разработки программного обеспечения.
 Целевое устройство: **OnePlus Ace 3** (Snapdragon 8 Gen 2, 16 ГБ RAM, дисплей 120 Гц).
 
-## Возможности версии 0.1
+## Что нового в версии 0.2
 
-- **Редактор кода на базе Sora Editor (`io.github.Rosemoe.sora-editor:editor`)**: аппаратный Canvas-рендеринг вместо обычного `TextField`, нумерация строк, перенос длинных строк, настраиваемый шрифт/размер/табуляция, подсветка текущей строки, отмена/повтор, поиск и замена, переход к строке, комментирование.
-- **Поддержка 19 языков (определение и токенизация подсветки)**: Kotlin, Java, Python, JavaScript, TypeScript, HTML, CSS, C, C++, Rust, Go, PHP, SQL, JSON, XML, YAML, Markdown, Gradle, Bash. *Примечание: подсветка синтаксиса не означает наличие локального компилятора для каждого языка.*
-- **Мобильная панель разработчика**: быстрый ввод скобок, кавычек, операторов, `;`, `Tab`, стрелки курсора, отмена/повтор и сохранение. Поддержка аппаратных клавиатур (Ctrl+S, Ctrl+F, Ctrl+Z, Ctrl+Shift+Z, Ctrl+G, Ctrl+/).
-- **Файловый менеджер через SAF**: системный выбор директорий с сохранением разрешений, дерево файлов, создание/переименование/копирование/перемещение/удаление, поиск по имени и содержимому, обработка отозванных разрешений. Без `MANAGE_EXTERNAL_STORAGE`.
-- **9 реальных шаблонов проектов**: Пустой, Python, HTML/CSS/JS, Kotlin, Java, Node.js, Android Kotlin, C++, JSON.
-- **Изолированный Web Preview**: запуск `index.html` с локальными ресурсами, сбор ошибок JavaScript, мобильный/широкий режим и масштаб. Никаких привилегированных `@JavascriptInterface`.
-- **Безопасный ProjectManager**: импорт и экспорт ZIP с защитой от Zip Slip, резервные копии и восстановление, история изменений редактора, восстановление несохранённых файлов, проверка конфликтов.
-- **Реальная диагностика**: проверка JSON, XML/HTML тегов, парных скобок, кавычек и отступов YAML. Никаких фиктивных ошибок.
-- **Дизайн-система Koto Studio**: графит, глубокий чёрный и серебристые акценты, жидкое стекло для навигации и меню, 3 темы (Dark, Light, AMOLED).
-- **Готовность к будущей интеграции ИИ и Koto Bridge**: чистые интерфейсы в пакете `integration/`, без фиктивных кнопок ИИ.
+- **Реальный Python 3.12 Runtime (Chaquopy 17.2.0, ARM64 + x86_64)**: запуск `.py` и многофайловых проектов с `print()`, интерактивным `input()`, `stdout`/`stderr`, traceback, аргументами командной строки (`sys.argv`), рабочей директорией проекта, UTF-8 и остановкой бесконечных циклов (`sys.settrace`). Никаких эмуляций через regex.
+- **Менеджер пакетов PyPI (`Packages`)**: реальный поиск на `https://pypi.org/pypi/{pkg}/json`, выбор версии, загрузка pure-Python `.whl` (`py3-none-any`) с проверкой SHA-256 и распаковкой в изолированную папку проекта `.koto-venv/site-packages`, установка из `requirements.txt`, обновление и удаление.
+  - **Встроено в APK офлайн (Chaquopy)**: `requests`, `rich`, `sympy`.
+  - **Pure-Python пакеты**: устанавливаются прямо во время работы приложения с PyPI.
+  - **Нативные C/C++ пакеты (`numpy`, `pillow`, `matplotlib`, `scipy`, `pandas`)**: требуют прекомпилированных ARM64 wheels на этапе сборки Gradle (Chaquopy `pip { install(...) }`). Менеджер честно предупреждает об этом.
+- **Sora Editor 0.23.6 + TextMate**: 17 офлайн-грамматик (`assets/textmate/`), 3 темы (`koto-graphite`, `nord-silver`, `koto-light`), `JavaLanguage` для Java, автозакрытие пар, автоотступы, поиск и замена, переход к строке, сохранение позиции курсора и исправленная привязка колбэков при переключении вкладок.
+- **RunManager**: кнопка Run запускает Python через Chaquopy, HTML/CSS/JS — в изолированном Web Preview, а для остальных языков честно сообщает об отсутствии встроенного компилятора. Поддерживается настройка конфигурации запуска (entry file, arguments, cwd).
+- **Нижняя панель IDE с 5 вкладками**: `Output`, `Python Console` (интерактивный ввод `stdin`), `Problems`, `Build`, `Packages`.
+- **Автооткрытие файлов и восстановление сессии**: автоматически открывается `main.py` (Python) или `index.html` (Web), вкладки и курсор сохраняются между запусками, ошибки чтения файлов отображаются честно.
+- **Полноценные файловые операции и SAF**: создание файла с произвольным именем/расширением, создание папки, переименование, копирование, перемещение, удаление с подтверждением, открытие папки (`OpenDocumentTree`), импорт ZIP (`OpenDocument` + Zip Slip защита), экспорт проекта в ZIP и экспорт диагностики (`CreateDocument`).
+- **Адаптивные настройки (`SettingsScreen`)**: карточки и `FlowRow` без вертикального переноса букв, учёт системных баров и клавиатуры.
 
 ## Быстрая сборка
 
@@ -601,29 +644,43 @@ dependencies {
 Описание архитектуры — в [ARCHITECTURE.md](./ARCHITECTURE.md).
 Автоматическая сборка APK настроена в `.github/workflows/build.yml`.
 """,
-        "BUILD.md": """# Инструкция по сборке Koto Studio
+        "BUILD.md": """# Инструкция по сборке Koto Studio 0.2
 
 ## Требования
 
 - **JDK**: 17 (Temurin рекомендуется)
+- **Python**: 3.12 (обязателен для Chaquopy 17.2.0 — версия buildPython должна совпадать с runtime `version = "3.12"`)
 - **Gradle**: 8.10.2
 - **Android SDK**: API 35 (`platforms;android-35`, `build-tools;35.0.0`, `platform-tools`)
 - **minSdk**: 26 (Android 8.0)
 
 ## Сборка через GitHub Actions (рекомендуется)
 
-1. Создайте репозиторий на GitHub и загрузите содержимое архива `Koto-Studio-0.1.zip`.
-2. Перейдите во вкладку **Actions** → workflow **Build Koto Studio APK** запустится автоматически при пуше в `main`, `master` или `develop`.
-3. После завершения скачайте готовый APK из раздела **Artifacts → Koto-Studio-0.1-debug-apk**.
-4. Сводка проверок (Kotlin compilation, Unit tests, Android Lint, Debug APK) отобразится прямо на странице запуска.
+1. Загрузите содержимое архива `Koto-Studio-0.2.zip` в репозиторий GitHub (или обновите `koto-studio-android/` и `.github/workflows/`).
+2. Во вкладке **Actions** запустится workflow **Build Koto Studio APK** (JDK 17 + Python 3.12 + Android SDK 35 + Gradle 8.10.2).
+3. После завершения скачайте готовый APK из **Artifacts → Koto-Studio-0.2-debug-apk**.
+4. Сводка шагов и отчёты (unit tests, lintDebug) публикуются в **Artifacts → Koto-Studio-0.2-reports**.
+
+## Включение тяжёлых нативных Python-пакетов (ARM64)
+
+Отредактируйте `app/build.gradle.kts` в блоке `chaquopy.defaultConfig.pip`:
+
+```kotlin
+pip {
+    install("requests")
+    install("rich")
+    install("sympy")
+    // Раскомментируйте нужные пакеты и пересоберите APK:
+    // install("numpy")
+    // install("pillow")
+    // install("matplotlib")
+}
+```
 
 ## Локальная сборка
 
 ```bash
-# Если в системе установлен Gradle 8.10.2, можно сгенерировать gradle-wrapper.jar:
 gradle wrapper --gradle-version 8.10.2
-
-# Проверка и сборка
 ./gradlew :app:compileDebugKotlin
 ./gradlew :app:compileDebugUnitTestKotlin
 ./gradlew :app:testDebugUnitTest
@@ -631,41 +688,43 @@ gradle wrapper --gradle-version 8.10.2
 ./gradlew :app:assembleDebug
 ```
 
-Готовый файл появится по пути:
-`app/build/outputs/apk/debug/app-debug.apk`
-
-## Установка на OnePlus Ace 3
+Готовый файл: `app/build/outputs/apk/debug/app-debug.apk`.
+Установка на OnePlus Ace 3:
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 """,
-        "ARCHITECTURE.md": """# Архитектура Koto Studio
+        "ARCHITECTURE.md": """# Архитектура Koto Studio 0.2
 
-Проект построен по схеме **MVVM + Clean Subsystem Separation** (Kotlin Coroutines, StateFlow, Room, DataStore, Storage Access Framework).
+Проект построен по схеме **MVVM + Clean Subsystem Separation** (Kotlin Coroutines, StateFlow, Room, DataStore, Storage Access Framework, Chaquopy 17.2, Sora Editor 0.23.6 + TextMate).
 
 ## Пакеты `app/src/main/java/com/koto/studio/`
 
 | Пакет | Назначение |
 | --- | --- |
 | `core/` | `AppResult`, диспетчеры корутин, безопасные операции с путями (`FileSafetyUtils`), хоткеи, контроль производительности |
-| `domain/` | Независимые модели (`CodeLanguage`, `Project`, `EditorTab`, `DiagnosticItem`, `StudioSettings`) и интерфейсы репозиториев |
+| `domain/` | Модели `CodeLanguage`, `ProjectRecord`, `EditorTab`, `DiagnosticItem`, `StudioSettings`, `RuntimeModels` |
 | `data/` | Room БД (`projects`, `file_history`, `unsaved_drafts`), DataStore для настроек, реализации репозиториев |
-| `editor/` | Детектор 19 языков, токенизатор подсветки, фолдинг блоков, парные скобки, авто-отступы, комментирование, поиск/замена, Undo/Redo стек, чтение больших файлов, `SoraCodeEditorHost` |
-| `projects/` | `ProjectManager`, 9 шаблонов проектов, `SafeZipManager` (Zip Slip защита), бэкапы, обнаружение конфликтов |
-| `filesystem/` | `SafFileTreeManager`, асинхронный поиск по имени и содержимому, сортировка узлов |
-| `preview/` | Изолированный WebView (`WebPreviewHost`) с перехватом локальных ресурсов и консолью JS-ошибок |
+| `editor/` | `TextMateManager` (17 офлайн-грамматик + 3 темы), `SoraCodeEditorHost`, детектор 19 языков, поиск/замена, Undo/Redo, чтение больших файлов |
+| `python/` | `PythonRuntimeManager` и мост `koto_runner.py` (Chaquopy CPython 3.12, `stdout`/`stderr`, интерактивный `input()`, `sys.settrace` стоп, `cwd`, `argv`) |
+| `runtime/` | `EntryFileSelector` (автооткрытие `main.py`/`index.html`), `RunManager` (маршрутизация запуска и конфигурации) |
+| `packages/` | `RequirementsParser`, `PyPiClient`, `WheelInstaller` (SHA-256, Zip Slip защита, `.koto-venv/site-packages`), `PackageManagerController` |
+| `projects/` | `ProjectManager`, 9 шаблонов проектов, `SafeZipManager`, бэкапы, обнаружение конфликтов |
+| `filesystem/` | `SafFileTreeManager`, `ProjectFileOps` (create/rename/copy/move), поиск по имени и содержимому, сортировка узлов |
+| `preview/` | Изолированный WebView (`WebPreviewHost`) без `@JavascriptInterface` |
 | `diagnostics/` | Реальный анализатор JSON, XML/HTML, скобок, строк и отступов YAML |
-| `settings/` | `SettingsViewModel`, экран настроек и экспорт диагностики |
-| `integration/` | Контракты будущей ИИ-системы (`AiProvider`, `DiffEngine`, `CodePatch`, `ToolRegistry` и др.) и IPC-контракт `KotoBridgeContract` |
-| `ui/` | Дизайн-система Koto Studio (Graphite Dark / Light / AMOLED), компоненты, экраны `HomeScreen`, `EditorWorkspaceScreen`, `WebPreviewScreen` |
-| `navigation/` | Маршруты и адаптивная навигация (портрет / ландшафт) |
+| `settings/` | `SettingsViewModel`, адаптивный `SettingsScreen` (`FlowRow`), `ProjectSessionStore`, `DiagnosticsExporter` |
+| `integration/` | Контракты будущей ИИ-системы и IPC-контракт `KotoBridgeContract` |
+| `ui/` | Дизайн-система Koto Studio, `ConsoleAndPackagesPanel` (5 вкладок), `FileTreePanel`, `HomeScreen`, `EditorWorkspaceScreen`, `WebPreviewScreen` |
+| `navigation/` | `KotoNavHost` с SAF launchers, восстановлением сессий и полным обновлением дерева файлов |
 
 ## Безопасность
 
-- Нет `MANAGE_EXTERNAL_STORAGE` — доступ только к папкам, выбранным пользователем через SAF.
-- Защита от Zip Slip (`canonicalPath` проверка) при распаковке архивов.
-- Web Preview работает без привилегированных `@JavascriptInterface`, доступ к `content://` и приватным файлам закрыт.
-- В репозитории нет API-ключей, паролей и сертификатов подписи.
+- Нет `MANAGE_EXTERNAL_STORAGE` — используется SAF (`OpenDocumentTree`, `OpenDocument`, `CreateDocument`).
+- Разрешение `INTERNET` используется исключительно для PyPI и пользовательских Python-скриптов.
+- Защита от Zip Slip (`canonicalPath`) при импорте ZIP и установке `.whl`.
+- Проверка SHA-256 при установке колёс с PyPI.
+- Web Preview без привилегированных `@JavascriptInterface`.
 """,
     }

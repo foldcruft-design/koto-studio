@@ -1,0 +1,62 @@
+{
+  "name": "TypeScript",
+  "scopeName": "source.ts",
+  "patterns": [
+    {
+      "name": "comment.line.double-slash",
+      "match": "//.*$"
+    },
+    {
+      "name": "comment.block",
+      "begin": "/\\*",
+      "end": "\\*/"
+    },
+    {
+      "name": "string.quoted.double",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.single",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "entity.name.tag",
+      "match": "@[A-Za-z_][A-Za-z0-9_]*"
+    },
+    {
+      "name": "keyword.control",
+      "match": "\\b(const|let|var|function|return|if|else|for|while|do|switch|case|default|break|continue|class|interface|type|enum|extends|implements|readonly|public|private|protected|import|export|from|async|await|try|catch|finally|throw|new|as|keyof|infer|true|false|null|undefined|this)\\b"
+    },
+    {
+      "name": "support.type",
+      "match": "\\b(string|number|boolean|void|any|unknown|never|Record|Partial|Required|Promise|Array|Map|Set)\\b"
+    },
+    {
+      "name": "entity.name.function",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    {
+      "name": "constant.numeric",
+      "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFlLuU]?\\b"
+    },
+    {
+      "name": "string.template",
+      "begin": "`",
+      "end": "`"
+    }
+  ]
+}

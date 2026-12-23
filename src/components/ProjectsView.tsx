@@ -72,8 +72,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
             Создать проект
           </button>
           <a
-            href="/Koto-Studio-0.1.zip"
-            download="Koto-Studio-0.1.zip"
+            href="/Koto-Studio-0.2.zip"
+            download="Koto-Studio-0.2.zip"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold bg-[var(--koto-accent)] text-[var(--koto-accent-fg)] hover:opacity-90 whitespace-nowrap shrink-0 transition-opacity"
           >
             <Download className="w-4 h-4" />

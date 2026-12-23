@@ -1,0 +1,29 @@
+{
+  "name": "HTML",
+  "scopeName": "text.html.basic",
+  "patterns": [
+    {
+      "name": "comment.block",
+      "begin": "<!--",
+      "end": "-->"
+    },
+    {
+      "name": "entity.name.tag",
+      "match": "</?[A-Za-z][A-Za-z0-9:-]*"
+    },
+    {
+      "name": "entity.other.attribute-name",
+      "match": "\\b[A-Za-z_:][A-Za-z0-9:._-]*(?=\\s*=)"
+    },
+    {
+      "name": "string.quoted.double",
+      "begin": "\"",
+      "end": "\""
+    },
+    {
+      "name": "string.quoted.single",
+      "begin": "'",
+      "end": "'"
+    }
+  ]
+}

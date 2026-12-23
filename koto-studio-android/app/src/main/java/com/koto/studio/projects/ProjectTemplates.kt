@@ -10,9 +10,9 @@ object ProjectTemplates {
                 "README.md" to "# $safeName\n\nСоздано в Koto Studio.\n"
             )
             ProjectTemplateType.PYTHON -> mapOf(
-                "main.py" to "def main():\n    print(\"Привет из $safeName!\")\n\nif __name__ == \"__main__\":\n    main()\n",
-                "requirements.txt" to "# Добавьте зависимости проекта\n",
-                "README.md" to "# $safeName (Python)\n\nЗапуск: `python3 main.py` (требуется внешний интерпретатор Python).\n"
+                "main.py" to "def main():\n    name = input(\"Как вас зовут? \")\n    print(f\"Привет из $safeName, {name}!\")\n\nif __name__ == \"__main__\":\n    main()\n",
+                "requirements.txt" to "# Добавьте pure-Python зависимости (например: colorama)\n# requests, rich и sympy уже встроены в APK (Chaquopy 17.2).\n",
+                "README.md" to "# $safeName (Python 3.12)\n\nНажмите кнопку Run в верхней панели Koto Studio — скрипт выполнится на встроенном CPython 3.12 (Chaquopy ARM64) с интерактивным `input()`.\n"
             )
             ProjectTemplateType.WEB -> mapOf(
                 "index.html" to "<!doctype html>\n<html lang=\"ru\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n  <title>$safeName</title>\n  <link rel=\"stylesheet\" href=\"styles.css\" />\n</head>\n<body>\n  <main class=\"card\">\n    <h1>$safeName</h1>\n    <p>Интерактивный веб-проект в Koto Studio.</p>\n    <button id=\"actionBtn\">Нажать</button>\n    <p id=\"output\"></p>\n  </main>\n  <script src=\"app.js\"></script>\n</body>\n</html>\n",

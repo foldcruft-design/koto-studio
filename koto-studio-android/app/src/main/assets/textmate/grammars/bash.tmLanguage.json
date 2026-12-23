@@ -1,0 +1,48 @@
+{
+  "name": "Shell Script",
+  "scopeName": "source.shell",
+  "patterns": [
+    {
+      "name": "comment.line.number-sign",
+      "match": "#.*$"
+    },
+    {
+      "name": "string.quoted.double",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.single",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "keyword.control",
+      "match": "\\b(if|then|elif|else|fi|for|in|do|done|while|until|case|esac|function|export|local|readonly|echo|printf|exit|return|set|unset|cd|mkdir|rm|cp|mv|ls|cat|grep|sed|awk|chmod|curl|python3|pip)\\b"
+    },
+    {
+      "name": "entity.name.function",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    {
+      "name": "constant.numeric",
+      "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFlLuU]?\\b"
+    },
+    {
+      "name": "entity.other.attribute-name",
+      "match": "\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?|\\$[0-9@#?]"
+    }
+  ]
+}

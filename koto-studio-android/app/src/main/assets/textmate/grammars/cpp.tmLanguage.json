@@ -1,0 +1,57 @@
+{
+  "name": "C++",
+  "scopeName": "source.cpp",
+  "patterns": [
+    {
+      "name": "comment.line.double-slash",
+      "match": "//.*$"
+    },
+    {
+      "name": "comment.block",
+      "begin": "/\\*",
+      "end": "\\*/"
+    },
+    {
+      "name": "string.quoted.double",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.single",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "keyword.control",
+      "match": "\\b(if|else|for|while|do|switch|case|default|break|continue|return|class|struct|union|enum|namespace|using|template|typename|public|private|protected|virtual|override|final|const|constexpr|static|auto|new|delete|try|catch|throw|nullptr|true|false|noexcept)\\b"
+    },
+    {
+      "name": "support.type",
+      "match": "\\b(void|char|short|int|long|float|double|bool|size_t|std|string|vector|map|unordered_map|unique_ptr|shared_ptr)\\b"
+    },
+    {
+      "name": "entity.name.function",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    {
+      "name": "constant.numeric",
+      "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFlLuU]?\\b"
+    },
+    {
+      "name": "keyword.control",
+      "match": "^\\s*#[A-Za-z_]+"
+    }
+  ]
+}

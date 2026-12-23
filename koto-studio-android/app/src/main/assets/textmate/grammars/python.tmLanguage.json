@@ -1,0 +1,66 @@
+{
+  "name": "Python",
+  "scopeName": "source.python",
+  "patterns": [
+    {
+      "name": "comment.line.number-sign",
+      "match": "#.*$"
+    },
+    {
+      "name": "string.quoted.triple",
+      "begin": "\"\"\"",
+      "end": "\"\"\""
+    },
+    {
+      "name": "string.quoted.triple",
+      "begin": "'''",
+      "end": "'''"
+    },
+    {
+      "name": "string.quoted.double",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.single",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "entity.name.tag",
+      "match": "@[A-Za-z_][A-Za-z0-9_]*"
+    },
+    {
+      "name": "keyword.control",
+      "match": "\\b(def|class|import|from|as|if|elif|else|for|while|return|try|except|finally|with|yield|lambda|pass|break|continue|raise|del|global|nonlocal|assert|async|await|match|case|and|or|not|in|is|True|False|None)\\b"
+    },
+    {
+      "name": "support.type",
+      "match": "\\b(int|str|float|bool|list|dict|set|tuple|bytes|object|type|range|len|print|input|open|sum|min|max|enumerate|zip|map|filter|Exception|ValueError|TypeError|KeyError)\\b"
+    },
+    {
+      "name": "entity.name.function",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    {
+      "name": "constant.numeric",
+      "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFlLuU]?\\b"
+    },
+    {
+      "name": "string.interpolated",
+      "match": "\\bf[\"']"
+    }
+  ]
+}

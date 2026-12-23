@@ -25,6 +25,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Python 3.12 (required by Chaquopy 17.2)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Set up Android SDK (API 35)
         uses: android-actions/setup-android@v3
         with:
@@ -36,7 +41,7 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: Test and assemble Debug APK
-        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace --no-daemon
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
 
       - name: Attach APK to GitHub Release
         uses: softprops/action-gh-release@v2

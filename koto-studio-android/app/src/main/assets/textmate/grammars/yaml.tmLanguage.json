@@ -1,0 +1,32 @@
+{
+  "name": "YAML",
+  "scopeName": "source.yaml",
+  "patterns": [
+    {
+      "name": "comment.line.number-sign",
+      "match": "#.*$"
+    },
+    {
+      "name": "entity.other.attribute-name",
+      "match": "^\\s*[A-Za-z0-9_.-]+(?=\\s*:)"
+    },
+    {
+      "name": "string.quoted.double",
+      "begin": "\"",
+      "end": "\""
+    },
+    {
+      "name": "string.quoted.single",
+      "begin": "'",
+      "end": "'"
+    },
+    {
+      "name": "constant.language",
+      "match": "\\b(true|false|null|yes|no)\\b"
+    },
+    {
+      "name": "constant.numeric",
+      "match": "\\b\\d+(?:\\.\\d+)?\\b"
+    }
+  ]
+}

@@ -9,26 +9,30 @@ interface BuildGuideViewProps {
 
 const SUBSYSTEMS: Array<[string, string]> = [
   ['core/', 'AppResult, DispatchersProvider, FileSafetyUtils (Zip Slip защита), хоткеи, лимиты памяти'],
-  ['domain/', 'Модели CodeLanguage (19 языков), ProjectRecord, EditorTab, DiagnosticItem, StudioSettings'],
+  ['domain/', 'Модели CodeLanguage (19 языков), ProjectRecord, EditorTab, DiagnosticItem, StudioSettings, RuntimeModels'],
   ['data/', 'Room (projects, file_history, unsaved_drafts), DataStore, реализации репозиториев'],
-  ['editor/', 'LanguageDetector, KotoSyntaxTokenizer, CodeFolding, BracketMatcher, Find/Replace, Undo/Redo, SoraCodeEditorHost'],
+  ['python/', 'PythonRuntimeManager + koto_runner.py (Chaquopy 17.2 / CPython 3.12 ARM64, stdout/stderr, input(), stop)'],
+  ['runtime/', 'EntryFileSelector (автооткрытие main.py/index.html) и RunManager (маршрутизация запуска)'],
+  ['packages/', 'PyPiClient, RequirementsParser, WheelInstaller (SHA-256, .koto-venv), PackageManagerController'],
+  ['editor/', 'TextMateManager (17 офлайн-грамматик, 3 темы), SoraCodeEditorHost (0.23.6), поиск/замена, Undo/Redo'],
   ['projects/', 'ProjectManager, 9 реальных шаблонов, SafeZipManager, бэкапы и ConflictDetector'],
-  ['filesystem/', 'SafFileTreeManager (SAF без MANAGE_EXTERNAL_STORAGE), поиск по имени и содержимому, сортировка'],
+  ['filesystem/', 'SafFileTreeManager, ProjectFileOps (create/rename/copy/move), поиск и сортировка'],
   ['preview/', 'Изолированный WebView без @JavascriptInterface, перехват локальных ресурсов и JS-консоль'],
   ['diagnostics/', 'Настоящий анализатор JSON, XML/HTML, парных скобок и отступов YAML'],
-  ['settings/', 'SettingsViewModel, SettingsScreen (Dark/Light/AMOLED) и DiagnosticsExporter'],
+  ['settings/', 'Адаптивный SettingsScreen (FlowRow), ProjectSessionStore и DiagnosticsExporter'],
   ['integration/', 'Интерфейсы ИИ (AiProvider, DiffEngine, ToolRegistry и др.) и KotoBridgeContract IPC'],
-  ['ui/ + navigation/', 'Material 3 с дизайн-системой Koto (графит, чёрный, серебро, жидкое стекло) и адаптивная навигация'],
+  ['ui/ + navigation/', 'ConsoleAndPackagesPanel (5 вкладок), FileTreePanel, KotoNavHost с SAF launchers'],
 ];
 
 const KEY_FILES = [
-  { path: '.github/workflows/build.yml', note: 'GitHub Actions: проверки, тесты, lintDebug и сборка Debug APK' },
+  { path: '.github/workflows/build.yml', note: 'GitHub Actions: JDK 17 + Python 3.12, тесты, lintDebug и сборка APK' },
   { path: '.github/workflows/release-apk.yml', note: 'Публикация APK при пуше тега v*' },
-  { path: 'app/build.gradle.kts', note: 'Зависимости Compose, Room, DataStore, WebKit и Sora Editor 0.23.6' },
-  { path: 'gradle/libs.versions.toml', note: 'Каталог совместимых версий AGP 8.7.3 / Kotlin 2.0.21 / Compose BOM' },
-  { path: 'app/src/main/AndroidManifest.xml', note: 'Конфигурация без необоснованного доступа к файловой системе' },
-  { path: 'BUILD.md', note: 'Пошаговая инструкция сборки и установки APK на OnePlus Ace 3' },
-  { path: 'ARCHITECTURE.md', note: 'Описание модулей, безопасности и будущей интеграции Koto Bridge' },
+  { path: 'app/build.gradle.kts', note: 'Chaquopy 17.2 (Python 3.12), Compose, Room, DataStore и Sora Editor 0.23.6 + TextMate' },
+  { path: 'app/src/main/python/koto_runner.py', note: 'Мост выполнения CPython 3.12 с потоковым выводом, input() и отменой' },
+  { path: 'gradle/libs.versions.toml', note: 'Каталог совместимых версий AGP 8.7.3 / Kotlin 2.0.21 / Chaquopy 17.2.0' },
+  { path: 'app/src/main/AndroidManifest.xml', note: 'INTERNET (для PyPI/скриптов), без MANAGE_EXTERNAL_STORAGE' },
+  { path: 'BUILD.md', note: 'Сборка, установка на OnePlus Ace 3 и подключение нативных ARM64 пакетов' },
+  { path: 'ARCHITECTURE.md', note: 'Описание модулей, безопасности и совместимости пакетов Python' },
 ];
 
 const GRADLE_COMMANDS = `./gradlew :app:compileDebugKotlin
@@ -57,16 +61,16 @@ export const BuildGuideView: React.FC<BuildGuideViewProps> = ({
             Сборка Android APK и GitHub Actions
           </h1>
           <p className="text-[13.5px] text-[var(--koto-text-muted)] tabular-nums">
-            Архив Koto-Studio-0.1.zip · {formatRussianFiles(totalAndroidFiles)} · Kotlin 2.0.21 · AGP 8.7.3 · Gradle 8.10.2 · API 35
+            Архив Koto-Studio-0.2.zip · {formatRussianFiles(totalAndroidFiles)} · Python 3.12 (Chaquopy 17.2) · Sora + TextMate · API 35
           </p>
         </div>
         <a
-          href="/Koto-Studio-0.1.zip"
-          download="Koto-Studio-0.1.zip"
+          href="/Koto-Studio-0.2.zip"
+          download="Koto-Studio-0.2.zip"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold bg-[var(--koto-accent)] text-[var(--koto-accent-fg)] hover:opacity-90 whitespace-nowrap shrink-0"
         >
           <Download className="w-4 h-4" />
-          Скачать Koto-Studio-0.1.zip
+          Скачать Koto-Studio-0.2.zip
         </a>
       </div>
 
@@ -108,7 +112,7 @@ export const BuildGuideView: React.FC<BuildGuideViewProps> = ({
           {GRADLE_COMMANDS}
         </pre>
         <p className="text-[12.5px] text-[var(--koto-text-muted)]">
-          Файлы <span className="font-mono text-[var(--koto-text)]">.github/workflows/build.yml</span> и <span className="font-mono text-[var(--koto-text)]">release-apk.yml</span> добавлены в корень репозитория (автоматически собирают <span className="font-mono text-[var(--koto-text)]">koto-studio-android/</span> при любом push) и в корень архива <span className="font-mono text-[var(--koto-text)]">Koto-Studio-0.1.zip</span>.
+          Файлы <span className="font-mono text-[var(--koto-text)]">.github/workflows/build.yml</span> и <span className="font-mono text-[var(--koto-text)]">release-apk.yml</span> настроены с JDK 17 + Python 3.12 для Chaquopy 17.2 и автоматически собирают <span className="font-mono text-[var(--koto-text)]">koto-studio-android/</span>. Архив <span className="font-mono text-[var(--koto-text)]">Koto-Studio-0.2.zip</span> содержит готовый проект с 17 TextMate-грамматиками.
         </p>
       </section>
 

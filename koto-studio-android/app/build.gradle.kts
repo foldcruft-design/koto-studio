@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.chaquopy)
 }
 
 android {
@@ -14,8 +15,12 @@ android {
         applicationId = "com.koto.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -48,6 +53,7 @@ android {
         jvmTarget = "17"
         freeCompilerArgs += listOf(
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+            "-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi",
             "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi"
         )
     }
@@ -74,6 +80,24 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        buildPython("python3.12")
+        pip {
+            // Prebuilt/bundled packages ready offline inside APK.
+            // Pure-Python packages can also be installed at runtime via Packages panel (PyPI).
+            // Heavy native packages (numpy, pillow, matplotlib) can be enabled here for ARM64 APK builds:
+            // install("numpy")
+            // install("pillow")
+            // install("matplotlib")
+            install("requests")
+            install("rich")
+            install("sympy")
+        }
     }
 }
 
@@ -105,10 +129,11 @@ dependencies {
     // Sandboxed Web Preview
     implementation(libs.androidx.webkit)
 
-    // Open-source high-performance Canvas code editor (Sora Editor)
+    // Open-source high-performance Canvas code editor (Sora Editor + TextMate)
     implementation(platform(libs.sora.editor.bom))
     implementation(libs.sora.editor)
     implementation(libs.sora.language.java)
+    implementation(libs.sora.language.textmate)
 
     // Debug tooling
     debugImplementation(libs.androidx.ui.tooling)

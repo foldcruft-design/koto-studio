@@ -1,0 +1,57 @@
+{
+  "name": "C",
+  "scopeName": "source.c",
+  "patterns": [
+    {
+      "name": "comment.line.double-slash",
+      "match": "//.*$"
+    },
+    {
+      "name": "comment.block",
+      "begin": "/\\*",
+      "end": "\\*/"
+    },
+    {
+      "name": "string.quoted.double",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.single",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "keyword.control",
+      "match": "\\b(if|else|for|while|do|switch|case|default|break|continue|return|struct|union|enum|typedef|const|static|extern|volatile|sizeof|inline|register|NULL)\\b"
+    },
+    {
+      "name": "support.type",
+      "match": "\\b(void|char|short|int|long|float|double|signed|unsigned|size_t|int32_t|int64_t|uint8_t|bool)\\b"
+    },
+    {
+      "name": "entity.name.function",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    {
+      "name": "constant.numeric",
+      "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFlLuU]?\\b"
+    },
+    {
+      "name": "keyword.control",
+      "match": "^\\s*#[A-Za-z_]+"
+    }
+  ]
+}

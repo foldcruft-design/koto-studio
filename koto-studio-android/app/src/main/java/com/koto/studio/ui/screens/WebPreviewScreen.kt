@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,6 +40,7 @@ import java.io.File
 @Composable
 fun WebPreviewScreen(
     projectDir: File,
+    entryFileName: String = "index.html",
     onBack: () -> Unit
 ) {
     var reloadToken by remember { mutableIntStateOf(1) }
@@ -72,9 +74,13 @@ fun WebPreviewScreen(
             )
         }
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             WebPreviewHost(
                 projectDir = projectDir,
+                entryFileName = entryFileName,
                 reloadToken = reloadToken,
                 zoomPercent = zoomPercent,
                 modifier = if (mobileMode) {

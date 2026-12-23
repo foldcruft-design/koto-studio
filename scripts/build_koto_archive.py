@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates koto-studio-android/, packages public/Koto-Studio-0.1.zip, and exports src/data/androidProjectFiles.json."""
+"""Generates koto-studio-android/, packages public/Koto-Studio-0.2.zip, and exports src/data/androidProjectFiles.json."""
 
 import json
 import os
@@ -14,6 +14,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 from gen_android_infra import get_infra_files
 from gen_android_kotlin_core import get_kotlin_core_files
 from gen_android_kotlin_ui import get_kotlin_ui_and_test_files
+from gen_android_v2_modules import get_v2_kotlin_files
+from gen_python_assets import get_python_runtime_assets
+from gen_textmate_assets import get_textmate_assets
 
 
 def main() -> None:
@@ -21,7 +24,7 @@ def main() -> None:
     out_dir = root / "koto-studio-android"
     public_dir = root / "public"
     data_dir = root / "src" / "data"
-    zip_path = public_dir / "Koto-Studio-0.1.zip"
+    zip_path = public_dir / "Koto-Studio-0.2.zip"
     manifest_path = data_dir / "androidProjectFiles.json"
 
     if out_dir.exists():
@@ -34,6 +37,9 @@ def main() -> None:
     all_files.update(get_infra_files())
     all_files.update(get_kotlin_core_files())
     all_files.update(get_kotlin_ui_and_test_files())
+    all_files.update(get_v2_kotlin_files())
+    all_files.update(get_python_runtime_assets())
+    all_files.update(get_textmate_assets())
 
     for rel_path, content in sorted(all_files.items()):
         target = out_dir / rel_path

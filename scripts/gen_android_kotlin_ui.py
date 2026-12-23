@@ -358,19 +358,33 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -378,58 +392,309 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.koto.studio.domain.model.FileNode
 
+private data class FlatTreeRow(val node: FileNode, val depth: Int)
+
 @Composable
 fun FileTreePanel(
     title: String,
     nodes: List<FileNode>,
+    activeRelativePath: String? = null,
     onFileClick: (FileNode) -> Unit,
-    onCreateFile: () -> Unit,
+    onCreateFile: (String) -> Unit,
+    onCreateFolder: (String) -> Unit = {},
+    onRenameNode: (FileNode, String) -> Unit = { _, _ -> },
+    onCopyNode: (FileNode, String) -> Unit = { _, _ -> },
+    onMoveNode: (FileNode, String) -> Unit = { _, _ -> },
+    onDeleteNode: (FileNode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.padding(12.dp)) {
+    var expandedPaths by remember { mutableStateOf(setOf<String>()) }
+    var showCreateFileDialog by remember { mutableStateOf(false) }
+    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var targetParentPath by remember { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf<FileNode?>(null) }
+    var copyTarget by remember { mutableStateOf<FileNode?>(null) }
+    var moveTarget by remember { mutableStateOf<FileNode?>(null) }
+    var deleteTarget by remember { mutableStateOf<FileNode?>(null) }
+
+    val flatRows = remember(nodes, expandedPaths) {
+        buildList {
+            fun walk(items: List<FileNode>, depth: Int) {
+                items.sortedWith(compareBy<FileNode> { !it.isDirectory }.thenBy { it.name.lowercase() })
+                    .forEach { item ->
+                        add(FlatTreeRow(item, depth))
+                        if (item.isDirectory && (item.relativePath in expandedPaths || depth == 0)) {
+                            walk(item.children, depth + 1)
+                        }
+                    }
+            }
+            walk(nodes, 0)
+        }
+    }
+
+    Column(modifier = modifier.padding(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(onClick = onCreateFile) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = {
+                targetParentPath = ""
+                showCreateFileDialog = true
+            }) {
                 Icon(Icons.Default.Add, contentDescription = "Создать файл")
             }
+            IconButton(onClick = {
+                targetParentPath = ""
+                showCreateFolderDialog = true
+            }) {
+                Icon(Icons.Default.CreateNewFolder, contentDescription = "Создать папку")
+            }
         }
-        LazyColumn(modifier = Modifier.fillMaxWidth()) {
-            items(nodes, key = { it.id }) { node ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onFileClick(node) }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = if (node.isDirectory) Icons.Default.Folder else Icons.Default.Description,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = node.name,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontSize = 13.sp
-                    )
-                    if (!node.isDirectory) {
-                        Text(
-                            text = "${node.sizeBytes} B",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+
+        if (flatRows.isEmpty()) {
+            Text(
+                text = "Папка проекта пуста. Создайте первый файл.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(8.dp)
+            )
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                items(flatRows, key = { it.node.id }) { row ->
+                    val node = row.node
+                    var menuOpen by remember { mutableStateOf(false) }
+                    val isActive = node.relativePath == activeRelativePath
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (node.isDirectory) {
+                                    expandedPaths = if (node.relativePath in expandedPaths) {
+                                        expandedPaths - node.relativePath
+                                    } else {
+                                        expandedPaths + node.relativePath
+                                    }
+                                } else {
+                                    onFileClick(node)
+                                }
+                            }
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Spacer(Modifier.width((row.depth * 14).dp))
+                        Icon(
+                            imageVector = if (node.isDirectory) Icons.Default.Folder else Icons.Default.Description,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = if (isActive) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = node.name,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 13.sp,
+                            color = if (isActive) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                        IconButton(
+                            onClick = { menuOpen = true },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.MoreVert,
+                                contentDescription = "Действия с ${node.name}",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                if (node.isDirectory) {
+                                    DropdownMenuItem(
+                                        text = { Text("Создать файл здесь") },
+                                        onClick = {
+                                            menuOpen = false
+                                            targetParentPath = node.relativePath
+                                            showCreateFileDialog = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Создать папку здесь") },
+                                        onClick = {
+                                            menuOpen = false
+                                            targetParentPath = node.relativePath
+                                            showCreateFolderDialog = true
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Переименовать") },
+                                    onClick = {
+                                        menuOpen = false
+                                        renameTarget = node
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Копировать") },
+                                    onClick = {
+                                        menuOpen = false
+                                        copyTarget = node
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Переместить") },
+                                    onClick = {
+                                        menuOpen = false
+                                        moveTarget = node
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Удалить") },
+                                    onClick = {
+                                        menuOpen = false
+                                        deleteTarget = node
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
+
+    if (showCreateFileDialog) {
+        TextInputDialog(
+            title = "Новый файл",
+            label = "Имя и расширение (напр. utils.py)",
+            initial = if (targetParentPath.isEmpty()) "script.py" else "$targetParentPath/script.py",
+            confirmLabel = "Создать",
+            onConfirm = { value ->
+                showCreateFileDialog = false
+                if (value.isNotBlank()) onCreateFile(value.trim())
+            },
+            onDismiss = { showCreateFileDialog = false }
+        )
+    }
+
+    if (showCreateFolderDialog) {
+        TextInputDialog(
+            title = "Новая папка",
+            label = "Путь папки (напр. src/utils)",
+            initial = if (targetParentPath.isEmpty()) "utils" else "$targetParentPath/utils",
+            confirmLabel = "Создать",
+            onConfirm = { value ->
+                showCreateFolderDialog = false
+                if (value.isNotBlank()) onCreateFolder(value.trim())
+            },
+            onDismiss = { showCreateFolderDialog = false }
+        )
+    }
+
+    renameTarget?.let { node ->
+        TextInputDialog(
+            title = "Переименовать",
+            label = "Новое имя",
+            initial = node.name,
+            confirmLabel = "Сохранить",
+            onConfirm = { value ->
+                renameTarget = null
+                if (value.isNotBlank()) onRenameNode(node, value.trim())
+            },
+            onDismiss = { renameTarget = null }
+        )
+    }
+
+    copyTarget?.let { node ->
+        val defaultCopy = node.relativePath + ".copy"
+        TextInputDialog(
+            title = "Копировать",
+            label = "Относительный путь копии",
+            initial = defaultCopy,
+            confirmLabel = "Копировать",
+            onConfirm = { value ->
+                copyTarget = null
+                if (value.isNotBlank()) onCopyNode(node, value.trim())
+            },
+            onDismiss = { copyTarget = null }
+        )
+    }
+
+    moveTarget?.let { node ->
+        TextInputDialog(
+            title = "Переместить",
+            label = "Целевая папка (пусто = корень)",
+            initial = "",
+            confirmLabel = "Переместить",
+            onConfirm = { value ->
+                moveTarget = null
+                onMoveNode(node, value.trim())
+            },
+            onDismiss = { moveTarget = null }
+        )
+    }
+
+    deleteTarget?.let { node ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Удалить ${node.name}?") },
+            text = {
+                Text(
+                    if (node.isDirectory) "Папка и всё её содержимое будут удалены с устройства."
+                    else "Файл «${node.relativePath}» будет удалён."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteTarget = null
+                    onDeleteNode(node)
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Отмена") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun TextInputDialog(
+    title: String,
+    label: String,
+    initial: String,
+    confirmLabel: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var value by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { value = it },
+                singleLine = true,
+                label = { Text(label) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(value) }) { Text(confirmLabel) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        }
+    )
 }
 """,
         f"{base}/ui/components/FindReplaceBar.kt": """package com.koto.studio.ui.components
@@ -669,26 +934,42 @@ import android.os.Build
 import com.koto.studio.domain.model.StudioSettings
 
 object DiagnosticsExporter {
-    fun buildReport(settings: StudioSettings, projectCount: Int): String = buildString {
-        appendLine("Koto Studio 0.1 Diagnostics Report")
+    fun buildReport(
+        settings: StudioSettings,
+        projectCount: Int,
+        pythonInfo: String = "Python 3.12 (Chaquopy 17.2)"
+    ): String = buildString {
+        appendLine("Koto Studio 0.2 Diagnostics Report")
         appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT})")
+        appendLine("Runtime: $pythonInfo")
         appendLine("Theme: ${settings.themeMode.name}")
         appendLine("Font: ${settings.fontFamily.name} ${settings.fontSizeSp}sp")
         appendLine("Scheme: ${settings.colorScheme.name}")
         appendLine("Tab size: ${settings.tabSize}")
+        appendLine("Restore tabs: ${settings.restoreTabsOnLaunch}")
+        appendLine("Auto-close pairs: ${settings.autoClosePairs}")
         appendLine("Tracked projects: $projectCount")
     }
 }
 """,
         f"{base}/settings/SettingsScreen.kt": """package com.koto.studio.settings
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -698,29 +979,34 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.koto.studio.domain.model.AppThemeMode
+import com.koto.studio.domain.model.EditorFontFamily
 import com.koto.studio.domain.model.StudioSettings
 import com.koto.studio.domain.model.SyntaxColorScheme
 
 @Composable
 fun SettingsScreen(
     settings: StudioSettings,
+    pythonInfo: String = "Python 3.12 (Chaquopy 17.2.0 ARM64)",
     onBack: () -> Unit,
     onUpdate: ((StudioSettings) -> StudioSettings) -> Unit,
     onExportDiagnostics: () -> Unit
 ) {
     Scaffold(
+        modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
-                title = { Text("Настройки") },
+                title = { Text("Настройки", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
@@ -733,72 +1019,203 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Тема оформления", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppThemeMode.entries.forEach { mode ->
-                    TextButton(onClick = { onUpdate { it.copy(themeMode = mode) } }) {
-                        Text(
-                            text = mode.displayName,
-                            color = if (settings.themeMode == mode) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+            SettingsCard(title = "Внешний вид") {
+                Text("Тема интерфейса", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppThemeMode.entries.forEach { mode ->
+                        SelectableOptionTile(
+                            label = mode.displayName,
+                            selected = settings.themeMode == mode,
+                            onClick = { onUpdate { it.copy(themeMode = mode) } }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Text("Цветовая схема редактора (TextMate)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SyntaxColorScheme.entries.forEach { scheme ->
+                        SelectableOptionTile(
+                            label = scheme.displayName,
+                            selected = settings.colorScheme == scheme,
+                            onClick = { onUpdate { it.copy(colorScheme = scheme) } }
                         )
                     }
                 }
             }
 
-            Text("Цветовая схема синтаксиса", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SyntaxColorScheme.entries.forEach { scheme ->
-                    TextButton(onClick = { onUpdate { it.copy(colorScheme = scheme) } }) {
-                        Text(
-                            text = scheme.displayName,
-                            color = if (settings.colorScheme == scheme) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+            SettingsCard(title = "Редактор кода") {
+                Text("Шрифт", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    EditorFontFamily.entries.forEach { family ->
+                        SelectableOptionTile(
+                            label = family.displayName,
+                            selected = settings.fontFamily == family,
+                            onClick = { onUpdate { it.copy(fontFamily = family) } }
                         )
                     }
                 }
+
+                SliderSettingRow(
+                    label = "Размер шрифта",
+                    valueText = "${settings.fontSizeSp} sp",
+                    value = settings.fontSizeSp.toFloat(),
+                    range = 10f..26f,
+                    steps = 15,
+                    onValueChange = { v -> onUpdate { it.copy(fontSizeSp = v.toInt()) } }
+                )
+
+                SliderSettingRow(
+                    label = "Размер табуляции",
+                    valueText = "${settings.tabSize} пробелов",
+                    value = settings.tabSize.toFloat(),
+                    range = 2f..8f,
+                    steps = 5,
+                    onValueChange = { v -> onUpdate { it.copy(tabSize = v.toInt()) } }
+                )
+
+                SwitchRow("Автоматические отступы", settings.autoIndent) { v -> onUpdate { it.copy(autoIndent = v) } }
+                SwitchRow("Автозакрытие скобок и кавычек", settings.autoClosePairs) { v -> onUpdate { it.copy(autoClosePairs = v) } }
+                SwitchRow("Автосохранение", settings.autoSave) { v -> onUpdate { it.copy(autoSave = v) } }
+                SwitchRow("Перенос длинных строк", settings.wordWrap) { v -> onUpdate { it.copy(wordWrap = v) } }
+                SwitchRow("Нумерация строк", settings.showLineNumbers) { v -> onUpdate { it.copy(showLineNumbers = v) } }
+                SwitchRow("Подсветка текущей строки", settings.highlightCurrentLine) { v -> onUpdate { it.copy(highlightCurrentLine = v) } }
+                SwitchRow("Восстанавливать вкладки при открытии", settings.restoreTabsOnLaunch) { v -> onUpdate { it.copy(restoreTabsOnLaunch = v) } }
             }
 
-            Text("Размер шрифта: ${settings.fontSizeSp} sp", style = MaterialTheme.typography.titleMedium)
-            Slider(
-                value = settings.fontSizeSp.toFloat(),
-                onValueChange = { value -> onUpdate { it.copy(fontSizeSp = value.toInt()) } },
-                valueRange = 10f..26f
-            )
-
-            Text("Размер табуляции: ${settings.tabSize}", style = MaterialTheme.typography.titleMedium)
-            Slider(
-                value = settings.tabSize.toFloat(),
-                onValueChange = { value -> onUpdate { it.copy(tabSize = value.toInt()) } },
-                valueRange = 2f..8f,
-                steps = 5
-            )
-
-            SwitchRow("Автоматические отступы", settings.autoIndent) { v -> onUpdate { it.copy(autoIndent = v) } }
-            SwitchRow("Автосохранение", settings.autoSave) { v -> onUpdate { it.copy(autoSave = v) } }
-            SwitchRow("Перенос длинных строк", settings.wordWrap) { v -> onUpdate { it.copy(wordWrap = v) } }
-            SwitchRow("Нумерация строк", settings.showLineNumbers) { v -> onUpdate { it.copy(showLineNumbers = v) } }
-            SwitchRow("Подсветка текущей строки", settings.highlightCurrentLine) { v -> onUpdate { it.copy(highlightCurrentLine = v) } }
-
-            Button(onClick = onExportDiagnostics, modifier = Modifier.fillMaxWidth()) {
-                Text("Экспорт диагностики")
+            SettingsCard(title = "Среда исполнения Python") {
+                Text(
+                    text = pythonInfo,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Встроенные в APK пакеты (офлайн): requests, rich, sympy. Pure-Python пакеты устанавливаются в реальном времени через вкладку Packages (PyPI) в изолированный .koto-venv проекта. Нативные ARM64 пакеты (numpy, pillow, matplotlib) подключаются на этапе сборки Gradle (Chaquopy).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+
+            Button(
+                onClick = onExportDiagnostics,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Экспорт отчёта диагностики")
+            }
+            Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SelectableOptionTile(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        else MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        ),
+        modifier = Modifier
+            .widthIn(min = 96.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
+private fun SliderSettingRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(valueText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(value = value, onValueChange = onValueChange, valueRange = range, steps = steps)
     }
 }
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
@@ -863,6 +1280,8 @@ fun HomeScreen(
 ) {
     var search by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<ProjectRecord?>(null) }
+    var renameInput by remember { mutableStateOf("") }
     val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
 
     val filtered = remember(projects, search) {
@@ -956,7 +1375,8 @@ fun HomeScreen(
                                     text = { Text("Переименовать") },
                                     onClick = {
                                         menuOpen = false
-                                        onRenameProject(project, "${project.name} (копия)")
+                                        renameInput = project.name
+                                        renameTarget = project
                                     }
                                 )
                                 DropdownMenuItem(
@@ -981,6 +1401,34 @@ fun HomeScreen(
         }
     }
 
+    renameTarget?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Переименовать проект") },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    singleLine = true,
+                    label = { Text("Новое название") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = renameInput.isNotBlank(),
+                    onClick = {
+                        renameTarget = null
+                        onRenameProject(target, renameInput.trim())
+                    }
+                ) { Text("Сохранить") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { renameTarget = null }) { Text("Отмена") }
+            }
+        )
+    }
+
     if (showCreate) {
         CreateProjectDialog(
             onCreate = { name, tpl ->
@@ -995,27 +1443,40 @@ fun HomeScreen(
         f"{base}/ui/screens/EditorWorkspaceScreen.kt": """package com.koto.studio.ui.screens
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -1024,23 +1485,31 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.koto.studio.diagnostics.DiagnosticsEngine
+import com.koto.studio.domain.model.ConsoleEntry
 import com.koto.studio.domain.model.DiagnosticItem
 import com.koto.studio.domain.model.EditorTab
 import com.koto.studio.domain.model.FileNode
 import com.koto.studio.domain.model.FindOptions
+import com.koto.studio.domain.model.InstalledPackageRecord
+import com.koto.studio.domain.model.PackageOperationState
+import com.koto.studio.domain.model.PyPiPackageInfo
+import com.koto.studio.domain.model.RunConfiguration
+import com.koto.studio.domain.model.RunState
 import com.koto.studio.domain.model.StudioSettings
 import com.koto.studio.editor.FindReplaceEngine
 import com.koto.studio.editor.SoraCodeEditorHost
+import com.koto.studio.ui.components.BottomPanelTab
 import com.koto.studio.ui.components.DeveloperKeyboardBar
-import com.koto.studio.ui.components.DiagnosticsBottomPanel
 import com.koto.studio.ui.components.EditorTabsBar
 import com.koto.studio.ui.components.FileTreePanel
 import com.koto.studio.ui.components.FindReplaceBar
+import com.koto.studio.ui.components.IdeBottomPanel
 import io.github.rosemoe.sora.widget.CodeEditor
 import kotlinx.coroutines.launch
 
@@ -1051,20 +1520,52 @@ fun EditorWorkspaceScreen(
     tabs: List<EditorTab>,
     activeTabId: String?,
     settings: StudioSettings,
+    runConfig: RunConfiguration,
+    runState: RunState,
+    consoleEntries: List<ConsoleEntry>,
+    pendingPrompt: String?,
+    selectedBottomTab: BottomPanelTab,
+    bottomPanelExpanded: Boolean,
+    installedPackages: List<InstalledPackageRecord>,
+    searchedPackage: PyPiPackageInfo?,
+    packageOp: PackageOperationState,
+    errorMessage: String? = null,
+    onDismissError: () -> Unit = {},
     onBack: () -> Unit,
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onOpenFile: (FileNode) -> Unit,
-    onCreateFile: () -> Unit,
+    onCreateFile: (String) -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onRenameNode: (FileNode, String) -> Unit,
+    onCopyNode: (FileNode, String) -> Unit,
+    onMoveNode: (FileNode, String) -> Unit,
+    onDeleteNode: (FileNode) -> Unit,
     onTextChanged: (String, String) -> Unit,
+    onCursorChanged: (String, Int, Int) -> Unit,
     onSaveActive: () -> Unit,
-    onOpenPreview: () -> Unit
+    onRun: () -> Unit,
+    onStop: () -> Unit,
+    onRestart: () -> Unit,
+    onUpdateRunConfig: (RunConfiguration) -> Unit,
+    onSelectBottomTab: (BottomPanelTab) -> Unit,
+    onToggleBottomPanel: () -> Unit,
+    onSubmitInput: (String) -> Unit,
+    onClearConsole: () -> Unit,
+    onSearchPackage: (String) -> Unit,
+    onInstallPackage: (String, String?) -> Unit,
+    onUninstallPackage: (String) -> Unit,
+    onInstallRequirements: () -> Unit
 ) {
     val activeTab = tabs.firstOrNull { it.id == activeTabId }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showFind by remember { mutableStateOf(false) }
+    var showGoToLine by remember { mutableStateOf(false) }
+    var showRunConfig by remember { mutableStateOf(false) }
+    var showOverflow by remember { mutableStateOf(false) }
+    var showCreateFirstFile by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
     var replaceText by remember { mutableStateOf("") }
     var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
@@ -1079,12 +1580,23 @@ fun EditorWorkspaceScreen(
         else FindReplaceEngine.findAll(activeTab.content, FindOptions(query = findQuery)).size
     }
 
+    val isRunning = runState == RunState.RUNNING || runState == RunState.WAITING_FOR_INPUT || runState == RunState.STARTING
+    val runtimeStatusLine = remember(activeTab, runConfig) {
+        val lang = activeTab?.language?.displayName ?: "Нет файла"
+        val cursor = activeTab?.let { "Стр ${it.cursorLine}:${it.cursorColumn}" } ?: ""
+        listOf(lang, cursor, "UTF-8", runConfig.entryRelativePath.ifBlank { "" })
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+    }
+
     val workspaceContent: @Composable () -> Unit = {
         Scaffold(
             modifier = Modifier.imePadding(),
             topBar = {
                 TopAppBar(
-                    title = { Text(projectName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    title = {
+                        Text(projectName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
                     navigationIcon = {
                         if (isLandscape) {
                             IconButton(onClick = onBack) {
@@ -1097,30 +1609,102 @@ fun EditorWorkspaceScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { showFind = !showFind }) {
-                            Icon(Icons.Default.Search, contentDescription = "Поиск и замена")
-                        }
-                        IconButton(onClick = onOpenPreview) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Web Preview")
+                        if (isRunning) {
+                            IconButton(onClick = onStop) {
+                                Icon(Icons.Default.Stop, contentDescription = "Остановить")
+                            }
+                        } else {
+                            IconButton(onClick = onRun) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Запустить")
+                            }
                         }
                         IconButton(onClick = onSaveActive) {
                             Icon(Icons.Default.Save, contentDescription = "Сохранить")
+                        }
+                        IconButton(onClick = { showOverflow = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Ещё")
+                            DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Поиск и замена") },
+                                    onClick = {
+                                        showOverflow = false
+                                        showFind = !showFind
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Перейти к строке…") },
+                                    onClick = {
+                                        showOverflow = false
+                                        showGoToLine = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Конфигурация запуска…") },
+                                    onClick = {
+                                        showOverflow = false
+                                        showRunConfig = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Пакеты (PyPI)") },
+                                    onClick = {
+                                        showOverflow = false
+                                        onSelectBottomTab(BottomPanelTab.PACKAGES)
+                                        if (!bottomPanelExpanded) onToggleBottomPanel()
+                                    }
+                                )
+                                if (!isLandscape) {
+                                    DropdownMenuItem(
+                                        text = { Text("К проектам") },
+                                        onClick = {
+                                            showOverflow = false
+                                            onBack()
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 )
             }
         ) { padding ->
-            Row(modifier = Modifier.fillMaxSize().padding(padding)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .navigationBarsPadding()
+            ) {
                 if (isLandscape) {
                     FileTreePanel(
                         title = projectName,
                         nodes = files,
+                        activeRelativePath = activeTab?.relativePath,
                         onFileClick = onOpenFile,
                         onCreateFile = onCreateFile,
+                        onCreateFolder = onCreateFolder,
+                        onRenameNode = onRenameNode,
+                        onCopyNode = onCopyNode,
+                        onMoveNode = onMoveNode,
+                        onDeleteNode = onDeleteNode,
                         modifier = Modifier.width(240.dp).fillMaxHeight()
                     )
                 }
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    if (errorMessage != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onDismissError) { Text("Скрыть") }
+                        }
+                    }
                     if (tabs.isNotEmpty()) {
                         EditorTabsBar(tabs, activeTabId, onSelectTab, onCloseTab)
                     }
@@ -1141,19 +1725,36 @@ fun EditorWorkspaceScreen(
                             onDismiss = { showFind = false }
                         )
                     }
-                    Box(modifier = Modifier.weight(1f)) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         if (activeTab != null) {
                             SoraCodeEditorHost(
                                 text = activeTab.content,
                                 language = activeTab.language,
                                 settings = settings,
                                 fileKey = activeTab.id,
+                                initialCursorLine = activeTab.cursorLine,
+                                initialCursorColumn = activeTab.cursorColumn,
                                 modifier = Modifier.fillMaxSize(),
-                                onTextChanged = { updated -> onTextChanged(activeTab.id, updated) },
+                                onTextChanged = onTextChanged,
+                                onCursorChanged = onCursorChanged,
                                 onEditorReady = { editorRef = it }
                             )
                         } else {
-                            Text("Выберите файл в дереве проекта", modifier = Modifier.padding(24.dp))
+                            Column(
+                                modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = if (files.isEmpty()) "В проекте пока нет файлов."
+                                    else "Выберите файл в дереве проекта.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(onClick = { showCreateFirstFile = true }) {
+                                    Text("Создать файл")
+                                }
+                            }
                         }
                     }
                     DeveloperKeyboardBar(
@@ -1168,16 +1769,135 @@ fun EditorWorkspaceScreen(
                         onRedo = { editorRef?.redo() },
                         onSave = onSaveActive
                     )
-                    DiagnosticsBottomPanel(
+                    IdeBottomPanel(
+                        selectedTab = selectedBottomTab,
+                        expanded = bottomPanelExpanded,
+                        consoleEntries = consoleEntries,
+                        runState = runState,
+                        pendingPrompt = pendingPrompt,
                         diagnostics = diagnostics,
-                        activeFileInfo = activeTab?.let { "${it.language.displayName} · UTF-8" }.orEmpty(),
+                        runtimeStatusLine = runtimeStatusLine,
+                        installedPackages = installedPackages,
+                        searchedPackage = searchedPackage,
+                        packageOp = packageOp,
+                        onSelectTab = onSelectBottomTab,
+                        onToggleExpanded = onToggleBottomPanel,
+                        onSubmitInput = onSubmitInput,
+                        onStopRun = onStop,
+                        onRestartRun = onRestart,
+                        onClearConsole = onClearConsole,
                         onDiagnosticClick = { item ->
-                            editorRef?.setSelection((item.line - 1).coerceAtLeast(0), 0)
-                        }
+                            val ed = editorRef ?: return@IdeBottomPanel
+                            val targetLine = (item.line - 1).coerceIn(0, (ed.text.lineCount - 1).coerceAtLeast(0))
+                            ed.setSelection(targetLine, 0)
+                        },
+                        onSearchPackage = onSearchPackage,
+                        onInstallPackage = onInstallPackage,
+                        onUninstallPackage = onUninstallPackage,
+                        onInstallRequirements = onInstallRequirements
                     )
                 }
             }
         }
+    }
+
+    if (showGoToLine) {
+        var lineInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showGoToLine = false },
+            title = { Text("Перейти к строке") },
+            text = {
+                OutlinedTextField(
+                    value = lineInput,
+                    onValueChange = { lineInput = it.filter { ch -> ch.isDigit() } },
+                    singleLine = true,
+                    label = { Text("Номер строки") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showGoToLine = false
+                    val ed = editorRef ?: return@TextButton
+                    val num = lineInput.toIntOrNull() ?: return@TextButton
+                    val target = (num - 1).coerceIn(0, (ed.text.lineCount - 1).coerceAtLeast(0))
+                    ed.setSelection(target, 0)
+                }) { Text("Перейти") }
+            },
+            dismissButton = { TextButton(onClick = { showGoToLine = false }) { Text("Отмена") } }
+        )
+    }
+
+    if (showRunConfig) {
+        var entry by remember { mutableStateOf(runConfig.entryRelativePath) }
+        var args by remember { mutableStateOf(runConfig.arguments) }
+        var cwd by remember { mutableStateOf(runConfig.workingDirectoryRelative) }
+        AlertDialog(
+            onDismissRequest = { showRunConfig = false },
+            title = { Text("Конфигурация запуска") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = entry,
+                        onValueChange = { entry = it },
+                        singleLine = true,
+                        label = { Text("Точка входа (напр. main.py)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = args,
+                        onValueChange = { args = it },
+                        singleLine = true,
+                        label = { Text("Аргументы командной строки") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = cwd,
+                        onValueChange = { cwd = it },
+                        singleLine = true,
+                        label = { Text("Рабочая папка (пусто = корень)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRunConfig = false
+                    onUpdateRunConfig(
+                        runConfig.copy(
+                            entryRelativePath = entry.trim(),
+                            arguments = args,
+                            workingDirectoryRelative = cwd.trim()
+                        )
+                    )
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showRunConfig = false }) { Text("Отмена") } }
+        )
+    }
+
+    if (showCreateFirstFile) {
+        var name by remember { mutableStateOf("main.py") }
+        AlertDialog(
+            onDismissRequest = { showCreateFirstFile = false },
+            title = { Text("Новый файл") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Имя файла и расширение") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCreateFirstFile = false
+                    if (name.isNotBlank()) onCreateFile(name.trim())
+                }) { Text("Создать") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateFirstFile = false }) { Text("Отмена") } }
+        )
     }
 
     if (isLandscape) {
@@ -1190,11 +1910,17 @@ fun EditorWorkspaceScreen(
                     FileTreePanel(
                         title = projectName,
                         nodes = files,
+                        activeRelativePath = activeTab?.relativePath,
                         onFileClick = {
                             onOpenFile(it)
                             scope.launch { drawerState.close() }
                         },
-                        onCreateFile = onCreateFile
+                        onCreateFile = onCreateFile,
+                        onCreateFolder = onCreateFolder,
+                        onRenameNode = onRenameNode,
+                        onCopyNode = onCopyNode,
+                        onMoveNode = onMoveNode,
+                        onDeleteNode = onDeleteNode
                     )
                 }
             },
@@ -1211,6 +1937,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1244,6 +1971,7 @@ import java.io.File
 @Composable
 fun WebPreviewScreen(
     projectDir: File,
+    entryFileName: String = "index.html",
     onBack: () -> Unit
 ) {
     var reloadToken by remember { mutableIntStateOf(1) }
@@ -1277,9 +2005,13 @@ fun WebPreviewScreen(
             )
         }
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             WebPreviewHost(
                 projectDir = projectDir,
+                entryFileName = entryFileName,
                 reloadToken = reloadToken,
                 zoomPercent = zoomPercent,
                 modifier = if (mobileMode) {
@@ -1317,29 +2049,54 @@ object KotoRoutes {
 """,
         f"{base}/navigation/KotoNavHost.kt": """package com.koto.studio.navigation
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.documentfile.provider.DocumentFile
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.koto.studio.KotoStudioApp
 import com.koto.studio.core.AppResult
+import com.koto.studio.core.FileSafetyUtils
 import com.koto.studio.domain.model.EditorTab
+import com.koto.studio.domain.model.FileNode
+import com.koto.studio.domain.model.InstalledPackageRecord
+import com.koto.studio.domain.model.PackageOperationState
+import com.koto.studio.domain.model.ProjectRecord
+import com.koto.studio.domain.model.ProjectSessionState
+import com.koto.studio.domain.model.ProjectTemplateType
+import com.koto.studio.domain.model.PyPiPackageInfo
+import com.koto.studio.domain.model.RunConfiguration
 import com.koto.studio.domain.model.StudioSettings
 import com.koto.studio.editor.LanguageDetector
+import com.koto.studio.filesystem.ProjectFileOps
 import com.koto.studio.filesystem.SafFileTreeManager
+import com.koto.studio.packages.WheelInstaller
+import com.koto.studio.projects.SafeZipManager
+import com.koto.studio.runtime.EntryFileSelector
+import com.koto.studio.runtime.RunDispatchResult
+import com.koto.studio.settings.DiagnosticsExporter
+import com.koto.studio.ui.components.BottomPanelTab
 import com.koto.studio.settings.SettingsScreen
 import com.koto.studio.ui.screens.EditorWorkspaceScreen
 import com.koto.studio.ui.screens.HomeScreen
 import com.koto.studio.ui.screens.WebPreviewScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 
 @Composable
 fun KotoNavHost(
@@ -1350,6 +2107,103 @@ fun KotoNavHost(
     val scope = rememberCoroutineScope()
     val projects by app.projectRepository.observeProjects().collectAsState(initial = emptyList())
     val fileTreeManager = remember { SafFileTreeManager(app) }
+    var pendingExportProject by remember { mutableStateOf<ProjectRecord?>(null) }
+
+    val openFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        fileTreeManager.persistTreePermission(uri)
+        scope.launch(Dispatchers.IO) {
+            val doc = DocumentFile.fromTreeUri(app, uri)
+            val name = doc?.name?.takeIf { it.isNotBlank() } ?: "SAF Folder"
+            val id = UUID.randomUUID().toString()
+            val localDir = File(app.filesDir, "projects/$id").apply { mkdirs() }
+            if (doc != null) {
+                copyDocumentTreeToLocal(app, doc, localDir)
+            }
+            val record = ProjectRecord(
+                id = id,
+                name = name,
+                language = "Mixed",
+                locationUri = localDir.absolutePath,
+                modifiedAtMillis = System.currentTimeMillis(),
+                templateType = ProjectTemplateType.EMPTY
+            )
+            app.projectRepository.upsert(record)
+            withContext(Dispatchers.Main) {
+                navController.navigate(KotoRoutes.editor(record.id))
+            }
+        }
+    }
+
+    val importZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val id = UUID.randomUUID().toString()
+            val targetDir = File(app.filesDir, "projects/$id").apply { mkdirs() }
+            val extracted = runCatching {
+                app.contentResolver.openInputStream(uri)?.use { stream ->
+                    SafeZipManager.extractSafely(stream, targetDir)
+                } ?: 0
+            }
+            if (extracted.isSuccess) {
+                val docName = DocumentFile.fromSingleUri(app, uri)?.name
+                    ?.removeSuffix(".zip")
+                    ?.takeIf { it.isNotBlank() } ?: "Imported Project"
+                val record = ProjectRecord(
+                    id = id,
+                    name = docName,
+                    language = "Imported",
+                    locationUri = targetDir.absolutePath,
+                    modifiedAtMillis = System.currentTimeMillis(),
+                    templateType = ProjectTemplateType.EMPTY
+                )
+                app.projectRepository.upsert(record)
+                withContext(Dispatchers.Main) {
+                    navController.navigate(KotoRoutes.editor(record.id))
+                }
+            }
+        }
+    }
+
+    val exportProjectZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri: Uri? ->
+        val project = pendingExportProject ?: return@rememberLauncherForActivityResult
+        pendingExportProject = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val dir = File(project.locationUri)
+            if (dir.exists()) {
+                runCatching {
+                    app.contentResolver.openOutputStream(uri)?.use { out ->
+                        SafeZipManager.exportDirectory(dir, out)
+                    }
+                }
+            }
+        }
+    }
+
+    val exportDiagnosticsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val report = DiagnosticsExporter.buildReport(
+                settings = settings,
+                projectCount = projects.size,
+                pythonInfo = app.pythonRuntime.getRuntimeVersionInfo()
+            )
+            runCatching {
+                app.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(report.toByteArray(Charsets.UTF_8))
+                }
+            }
+        }
+    }
 
     NavHost(navController = navController, startDestination = KotoRoutes.HOME) {
         composable(KotoRoutes.HOME) {
@@ -1364,8 +2218,8 @@ fun KotoNavHost(
                         }
                     }
                 },
-                onOpenFolder = { /* SAF OpenDocumentTree wired in ActivityResultLauncher */ },
-                onImportZip = { /* SAF OpenDocument zip import wired in ActivityResultLauncher */ },
+                onOpenFolder = { openFolderLauncher.launch(null) },
+                onImportZip = { importZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed")) },
                 onToggleFavorite = { project ->
                     scope.launch { app.projectRepository.toggleFavorite(project.id, !project.isFavorite) }
                 },
@@ -1373,7 +2227,8 @@ fun KotoNavHost(
                     scope.launch { app.projectRepository.rename(project.id, newName) }
                 },
                 onExportProject = { project ->
-                    app.projectManager.createBackup(project)
+                    pendingExportProject = project
+                    exportProjectZipLauncher.launch("${project.name.replace(' ', '_')}.zip")
                 },
                 onRemoveRecent = { project ->
                     scope.launch { app.projectRepository.removeFromRecents(project.id) }
@@ -1383,11 +2238,13 @@ fun KotoNavHost(
         }
 
         composable(KotoRoutes.SETTINGS) {
+            val pythonInfo = remember { app.pythonRuntime.getRuntimeVersionInfo() }
             SettingsScreen(
                 settings = settings,
+                pythonInfo = pythonInfo,
                 onBack = { navController.popBackStack() },
                 onUpdate = { transform -> scope.launch { app.settingsRepository.update(transform) } },
-                onExportDiagnostics = { /* Exports report via SAF CreateDocument */ }
+                onExportDiagnostics = { exportDiagnosticsLauncher.launch("koto-studio-diagnostics.txt") }
             )
         }
 
@@ -1395,13 +2252,113 @@ fun KotoNavHost(
             val projectId = backStack.arguments?.getString("projectId").orEmpty()
             val project = projects.firstOrNull { it.id == projectId }
             val projectDir = project?.let { File(it.locationUri) }
-            val files = remember(project?.locationUri) {
-                if (projectDir != null) {
-                    (fileTreeManager.listLocalDirectoryLazy(projectDir) as? AppResult.Success)?.value.orEmpty()
-                } else emptyList()
+            var treeRevision by remember(projectId) { mutableIntStateOf(0) }
+            var errorMessage by remember(projectId) { mutableStateOf<String?>(null) }
+
+            val files = remember(project?.locationUri, treeRevision) {
+                if (projectDir != null && projectDir.exists()) loadTreeRecursive(projectDir, projectDir)
+                else emptyList()
             }
+
             val openTabs = remember(projectId) { mutableStateListOf<EditorTab>() }
             var activeTabId by remember(projectId) { mutableStateOf<String?>(null) }
+            var sessionLoaded by remember(projectId) { mutableStateOf(false) }
+
+            val consoleEntries by app.pythonRuntime.console.collectAsState()
+            val runState by app.pythonRuntime.state.collectAsState()
+            val pendingPrompt by app.pythonRuntime.pendingPrompt.collectAsState()
+            var selectedBottomTab by remember(projectId) { mutableStateOf(BottomPanelTab.OUTPUT) }
+            var bottomPanelExpanded by remember(projectId) { mutableStateOf(false) }
+            var installedPackages by remember(projectId) { mutableStateOf<List<InstalledPackageRecord>>(emptyList()) }
+            var searchedPackage by remember(projectId) { mutableStateOf<PyPiPackageInfo?>(null) }
+            var packageOp by remember(projectId) { mutableStateOf(PackageOperationState()) }
+            var runConfig by remember(projectId) {
+                mutableStateOf(
+                    RunConfiguration(
+                        projectId = projectId,
+                        entryRelativePath = ""
+                    )
+                )
+            }
+
+            fun persistSession() {
+                val cursors = openTabs.associate { it.relativePath to "${it.cursorLine}:${it.cursorColumn}" }
+                app.sessionStore.save(
+                    projectId,
+                    ProjectSessionState(
+                        openRelativePaths = openTabs.map { it.relativePath },
+                        activeRelativePath = activeTabId,
+                        cursorByPath = cursors
+                    )
+                )
+            }
+
+            fun openRelativeFile(relativePath: String, line: Int = 1, col: Int = 1) {
+                val dir = projectDir ?: return
+                val existing = openTabs.firstOrNull { it.id == relativePath }
+                if (existing != null) {
+                    activeTabId = existing.id
+                    persistSession()
+                    return
+                }
+                val fileResult = runCatching {
+                    val target = FileSafetyUtils.resolveSafeChild(dir, relativePath)
+                    require(target.exists() && target.isFile) { "Файл не найден: $relativePath" }
+                    target.name to target.readText(Charsets.UTF_8)
+                }
+                fileResult.onSuccess { (name, content) ->
+                    val tab = EditorTab(
+                        id = relativePath,
+                        projectId = projectId,
+                        relativePath = relativePath,
+                        fileName = name,
+                        language = LanguageDetector.detectFromFileName(name),
+                        content = content,
+                        savedContent = content,
+                        cursorLine = line,
+                        cursorColumn = col
+                    )
+                    openTabs.add(tab)
+                    activeTabId = tab.id
+                    errorMessage = null
+                    persistSession()
+                }.onFailure { ex ->
+                    val msg = "Ошибка чтения $relativePath: ${ex.message ?: ex.javaClass.simpleName}"
+                    errorMessage = msg
+                    app.pythonRuntime.appendBuildMessage("$msg\\n")
+                }
+            }
+
+            // Initial load: restore session tabs OR auto-open entry file (main.py / index.html / best source)
+            LaunchedEffect(projectId, project?.locationUri) {
+                if (project == null || projectDir == null || sessionLoaded) return@LaunchedEffect
+                sessionLoaded = true
+                installedPackages = WheelInstaller.listInstalled(projectDir)
+                val restored = if (settings.restoreTabsOnLaunch) app.sessionStore.load(projectId) else ProjectSessionState()
+                val validSavedPaths = restored.openRelativePaths.filter {
+                    runCatching {
+                        val f = FileSafetyUtils.resolveSafeChild(projectDir, it)
+                        f.exists() && f.isFile
+                    }.getOrDefault(false)
+                }
+                if (validSavedPaths.isNotEmpty()) {
+                    validSavedPaths.forEach { path ->
+                        val parts = restored.cursorByPath[path]?.split(":")
+                        val line = parts?.getOrNull(0)?.toIntOrNull() ?: 1
+                        val col = parts?.getOrNull(1)?.toIntOrNull() ?: 1
+                        openRelativeFile(path, line, col)
+                    }
+                    activeTabId = restored.activeRelativePath?.takeIf { p -> openTabs.any { it.id == p } }
+                        ?: openTabs.firstOrNull()?.id
+                } else {
+                    val entry = EntryFileSelector.selectBestEntry(files, project.templateType)
+                    if (entry != null) {
+                        openRelativeFile(entry.relativePath)
+                    }
+                }
+                val defaultEntry = activeTabId ?: EntryFileSelector.selectBestEntry(files, project.templateType)?.relativePath.orEmpty()
+                runConfig = app.runManager.buildDefaultConfig(projectId, defaultEntry)
+            }
 
             EditorWorkspaceScreen(
                 projectName = project?.name ?: "Проект",
@@ -1409,54 +2366,223 @@ fun KotoNavHost(
                 tabs = openTabs,
                 activeTabId = activeTabId,
                 settings = settings,
-                onBack = { navController.popBackStack() },
-                onSelectTab = { activeTabId = it },
+                runConfig = runConfig,
+                runState = runState,
+                consoleEntries = consoleEntries,
+                pendingPrompt = pendingPrompt,
+                selectedBottomTab = selectedBottomTab,
+                bottomPanelExpanded = bottomPanelExpanded,
+                installedPackages = installedPackages,
+                searchedPackage = searchedPackage,
+                packageOp = packageOp,
+                errorMessage = errorMessage,
+                onDismissError = { errorMessage = null },
+                onBack = {
+                    persistSession()
+                    navController.popBackStack()
+                },
+                onSelectTab = {
+                    activeTabId = it
+                    persistSession()
+                },
                 onCloseTab = { id ->
                     openTabs.removeAll { it.id == id }
                     if (activeTabId == id) activeTabId = openTabs.lastOrNull()?.id
+                    persistSession()
                 },
                 onOpenFile = { node ->
-                    if (!node.isDirectory && projectDir != null) {
-                        val existing = openTabs.firstOrNull { it.id == node.relativePath }
-                        if (existing != null) {
-                            activeTabId = existing.id
-                        } else {
-                            val file = File(projectDir, node.relativePath)
-                            val content = runCatching { file.readText() }.getOrDefault("")
-                            val tab = EditorTab(
-                                id = node.relativePath,
-                                projectId = projectId,
-                                relativePath = node.relativePath,
-                                fileName = node.name,
-                                language = LanguageDetector.detectFromFileName(node.name),
-                                content = content,
-                                savedContent = content
-                            )
-                            openTabs.add(tab)
-                            activeTabId = tab.id
+                    if (!node.isDirectory) openRelativeFile(node.relativePath)
+                },
+                onCreateFile = { relPath ->
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    when (val res = fileTreeManager.createLocalFile(dir, relPath, "")) {
+                        is AppResult.Success -> {
+                            treeRevision++
+                            openRelativeFile(relPath)
                         }
+                        is AppResult.Failure -> errorMessage = res.message
                     }
                 },
-                onCreateFile = {
-                    if (projectDir != null) {
-                        fileTreeManager.createLocalFile(projectDir, "untitled_${System.currentTimeMillis() % 1000}.txt")
+                onCreateFolder = { relPath ->
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    when (val res = ProjectFileOps.createDirectory(dir, relPath)) {
+                        is AppResult.Success -> treeRevision++
+                        is AppResult.Failure -> errorMessage = res.message
+                    }
+                },
+                onRenameNode = { node, newName ->
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    when (val res = ProjectFileOps.rename(dir, node.relativePath, newName)) {
+                        is AppResult.Success -> {
+                            val newRel = res.value.canonicalFile.relativeTo(dir.canonicalFile).path.replace('\\\\', '/')
+                            val idx = openTabs.indexOfFirst { it.relativePath == node.relativePath }
+                            if (idx >= 0) {
+                                openTabs[idx] = openTabs[idx].copy(
+                                    id = newRel,
+                                    relativePath = newRel,
+                                    fileName = res.value.name,
+                                    language = LanguageDetector.detectFromFileName(res.value.name)
+                                )
+                                if (activeTabId == node.relativePath) activeTabId = newRel
+                            }
+                            treeRevision++
+                            persistSession()
+                        }
+                        is AppResult.Failure -> errorMessage = res.message
+                    }
+                },
+                onCopyNode = { node, targetRel ->
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    when (val res = ProjectFileOps.copy(dir, node.relativePath, targetRel)) {
+                        is AppResult.Success -> treeRevision++
+                        is AppResult.Failure -> errorMessage = res.message
+                    }
+                },
+                onMoveNode = { node, targetDirRel ->
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    when (val res = ProjectFileOps.move(dir, node.relativePath, targetDirRel)) {
+                        is AppResult.Success -> {
+                            openTabs.removeAll { it.relativePath == node.relativePath }
+                            if (activeTabId == node.relativePath) activeTabId = openTabs.lastOrNull()?.id
+                            treeRevision++
+                            persistSession()
+                        }
+                        is AppResult.Failure -> errorMessage = res.message
+                    }
+                },
+                onDeleteNode = { node ->
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    when (val res = fileTreeManager.deleteLocalRecursively(dir, node.relativePath)) {
+                        is AppResult.Success -> {
+                            openTabs.removeAll { it.relativePath == node.relativePath || it.relativePath.startsWith(node.relativePath + "/") }
+                            if (openTabs.none { it.id == activeTabId }) activeTabId = openTabs.lastOrNull()?.id
+                            treeRevision++
+                            persistSession()
+                        }
+                        is AppResult.Failure -> errorMessage = res.message
                     }
                 },
                 onTextChanged = { tabId, updated ->
                     val index = openTabs.indexOfFirst { it.id == tabId }
                     if (index >= 0) openTabs[index] = openTabs[index].copy(content = updated)
                 },
-                onSaveActive = {
-                    val tab = openTabs.firstOrNull { it.id == activeTabId } ?: return@EditorWorkspaceScreen
-                    if (projectDir != null) {
-                        scope.launch {
-                            app.projectManager.saveFileWithHistory(projectId, projectDir, tab.relativePath, tab.content)
-                            val index = openTabs.indexOfFirst { it.id == tab.id }
-                            if (index >= 0) openTabs[index] = openTabs[index].copy(savedContent = tab.content)
+                onCursorChanged = { tabId, line, col ->
+                    val index = openTabs.indexOfFirst { it.id == tabId }
+                    if (index >= 0) {
+                        val curr = openTabs[index]
+                        if (curr.cursorLine != line || curr.cursorColumn != col) {
+                            openTabs[index] = curr.copy(cursorLine = line, cursorColumn = col)
                         }
                     }
                 },
-                onOpenPreview = { navController.navigate(KotoRoutes.preview(projectId)) }
+                onSaveActive = {
+                    val tab = openTabs.firstOrNull { it.id == activeTabId } ?: return@EditorWorkspaceScreen
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    scope.launch {
+                        when (val res = app.projectManager.saveFileWithHistory(projectId, dir, tab.relativePath, tab.content)) {
+                            is AppResult.Success -> {
+                                val index = openTabs.indexOfFirst { it.id == tab.id }
+                                if (index >= 0) openTabs[index] = openTabs[index].copy(savedContent = tab.content)
+                                persistSession()
+                            }
+                            is AppResult.Failure -> errorMessage = "Ошибка сохранения: ${res.message}"
+                        }
+                    }
+                },
+                onRun = {
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    val activeTab = openTabs.firstOrNull { it.id == activeTabId }
+                    scope.launch {
+                        // Save dirty active file before running
+                        if (activeTab != null && activeTab.isDirty) {
+                            app.projectManager.saveFileWithHistory(projectId, dir, activeTab.relativePath, activeTab.content)
+                            val idx = openTabs.indexOfFirst { it.id == activeTab.id }
+                            if (idx >= 0) openTabs[idx] = openTabs[idx].copy(savedContent = activeTab.content)
+                        }
+                        val targetEntry = when {
+                            activeTab != null && (activeTab.language.name == "PYTHON" || activeTab.language.name == "HTML") ->
+                                activeTab.relativePath
+                            runConfig.entryRelativePath.isNotBlank() -> runConfig.entryRelativePath
+                            activeTab != null -> activeTab.relativePath
+                            else -> ""
+                        }
+                        if (targetEntry.isBlank()) {
+                            errorMessage = "Нет файла для запуска."
+                            return@launch
+                        }
+                        val cfg = runConfig.copy(entryRelativePath = targetEntry)
+                        runConfig = cfg
+                        when (val dispatch = app.runManager.execute(dir, cfg)) {
+                            is RunDispatchResult.StartedPython -> {
+                                selectedBottomTab = BottomPanelTab.PYTHON
+                                bottomPanelExpanded = true
+                            }
+                            is RunDispatchResult.OpenWebPreview -> {
+                                navController.navigate(KotoRoutes.preview(projectId))
+                            }
+                            is RunDispatchResult.MissingRuntime -> {
+                                selectedBottomTab = BottomPanelTab.BUILD
+                                bottomPanelExpanded = true
+                            }
+                        }
+                    }
+                },
+                onStop = { app.pythonRuntime.stop() },
+                onRestart = { app.pythonRuntime.restart() },
+                onUpdateRunConfig = { updated -> runConfig = updated },
+                onSelectBottomTab = { selectedBottomTab = it },
+                onToggleBottomPanel = { bottomPanelExpanded = !bottomPanelExpanded },
+                onSubmitInput = { line -> app.pythonRuntime.submitInput(line) },
+                onClearConsole = { app.pythonRuntime.clearConsole() },
+                onSearchPackage = { query ->
+                    scope.launch {
+                        packageOp = PackageOperationState(busy = true, packageName = query, stage = "Поиск в PyPI…", progressPercent = 30)
+                        when (val res = app.packageController.search(query)) {
+                            is AppResult.Success -> {
+                                searchedPackage = res.value
+                                packageOp = PackageOperationState()
+                            }
+                            is AppResult.Failure -> {
+                                searchedPackage = null
+                                packageOp = PackageOperationState(lastError = res.message)
+                            }
+                        }
+                    }
+                },
+                onInstallPackage = { pkgName, version ->
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    scope.launch {
+                        app.packageController.install(
+                            projectDir = dir,
+                            packageName = pkgName,
+                            version = version,
+                            onProgress = { state -> packageOp = state }
+                        )
+                        installedPackages = WheelInstaller.listInstalled(dir)
+                    }
+                },
+                onUninstallPackage = { pkgName ->
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    val removed = WheelInstaller.uninstall(dir, pkgName)
+                    installedPackages = WheelInstaller.listInstalled(dir)
+                    packageOp = if (removed) {
+                        PackageOperationState(lastLog = "Удалён пакет: $pkgName")
+                    } else {
+                        PackageOperationState(lastError = "Не удалось удалить $pkgName (возможно, встроен в APK)")
+                    }
+                },
+                onInstallRequirements = {
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    scope.launch {
+                        val reqFile = File(dir, "requirements.txt")
+                        val logs = app.packageController.installFromRequirements(dir, reqFile) { state ->
+                            packageOp = state
+                        }
+                        installedPackages = WheelInstaller.listInstalled(dir)
+                        logs.forEach { app.pythonRuntime.appendBuildMessage("[Packages] $it\\n") }
+                        packageOp = PackageOperationState(lastLog = "requirements.txt обработан (${logs.size} строк)")
+                    }
+                }
             )
         }
 
@@ -1465,6 +2591,41 @@ fun KotoNavHost(
             val project = projects.firstOrNull { it.id == projectId }
             val dir = project?.let { File(it.locationUri) } ?: File(app.filesDir, "projects")
             WebPreviewScreen(projectDir = dir, onBack = { navController.popBackStack() })
+        }
+    }
+}
+
+private fun loadTreeRecursive(dir: File, rootDir: File): List<FileNode> {
+    val entries = dir.listFiles().orEmpty()
+        .filterNot { it.name == ".koto-venv" }
+    return entries.map { file ->
+        val rel = file.canonicalFile.relativeTo(rootDir.canonicalFile).path.replace('\\\\', '/')
+        FileNode(
+            id = rel,
+            name = file.name,
+            relativePath = rel,
+            isDirectory = file.isDirectory,
+            sizeBytes = if (file.isFile) file.length() else 0L,
+            lastModifiedMillis = file.lastModified(),
+            children = if (file.isDirectory) loadTreeRecursive(file, rootDir) else emptyList()
+        )
+    }
+}
+
+private fun copyDocumentTreeToLocal(app: KotoStudioApp, doc: DocumentFile, targetDir: File) {
+    doc.listFiles().forEach { child ->
+        val name = child.name ?: return@forEach
+        if (!FileSafetyUtils.isValidFileName(name)) return@forEach
+        if (child.isDirectory) {
+            val nextDir = File(targetDir, name).apply { mkdirs() }
+            copyDocumentTreeToLocal(app, child, nextDir)
+        } else {
+            val outFile = File(targetDir, name)
+            runCatching {
+                app.contentResolver.openInputStream(child.uri)?.use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
         }
     }
 }
@@ -1718,6 +2879,163 @@ class DiagnosticsEngineTest {
 
         val badYaml = DiagnosticsEngine.analyze("ci.yml", "ci.yml", CodeLanguage.YAML, "\\tkey: value")
         assertTrue(badYaml.isNotEmpty())
+    }
+}
+""",
+        f"{test}/RequirementsParserTest.kt": """package com.koto.studio
+
+import com.koto.studio.packages.RequirementsParser
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class RequirementsParserTest {
+    @Test
+    fun parsesPinnedAndUnpinnedSpecsIgnoringCommentsAndFlags() {
+        val raw = \"\"\"
+            # comment line
+            --index-url https://pypi.org/simple
+            colorama==0.4.6
+            click[extra]>=8.0
+            humanize ; python_version >= "3.10"
+        \"\"\".trimIndent()
+        val parsed = RequirementsParser.parse(raw)
+        assertEquals(3, parsed.size)
+        assertEquals("colorama", parsed[0].name)
+        assertEquals("0.4.6", parsed[0].pinnedVersion)
+        assertEquals("click", parsed[1].name)
+        assertEquals("humanize", parsed[2].name)
+        assertEquals("my-pkg-name", RequirementsParser.normalizeName("My_Pkg.Name"))
+    }
+}
+""",
+        f"{test}/WheelInstallerTest.kt": """package com.koto.studio
+
+import com.koto.studio.packages.WheelInstaller
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class WheelInstallerTest {
+    @Test
+    fun installsVerifiesSha256AndUninstallsPureWheel() {
+        val projectDir = Files.createTempDirectory("koto-whl-test").toFile()
+        try {
+            val whlBytes = ByteArrayOutputStream().apply {
+                ZipOutputStream(this).use { zos ->
+                    zos.putNextEntry(ZipEntry("demo_pkg/__init__.py"))
+                    zos.write("VALUE = 42".toByteArray())
+                    zos.closeEntry()
+                }
+            }.toByteArray()
+            val sha = MessageDigest.getInstance("SHA-256").digest(whlBytes)
+                .joinToString("") { "%02x".format(it) }
+
+            val rec = WheelInstaller.installWheelArchive(
+                projectDir = projectDir,
+                packageName = "demo-pkg",
+                version = "1.0.0",
+                dependencies = emptyList(),
+                expectedSha256 = sha,
+                wheelStream = ByteArrayInputStream(whlBytes)
+            )
+            assertEquals("1.0.0", rec.version)
+            assertTrue(WheelInstaller.sitePackagesDir(projectDir).resolve("demo_pkg/__init__.py").exists())
+
+            val badShaRejected = runCatching {
+                WheelInstaller.installWheelArchive(
+                    projectDir = projectDir,
+                    packageName = "demo-pkg",
+                    version = "1.0.1",
+                    dependencies = emptyList(),
+                    expectedSha256 = "deadbeef",
+                    wheelStream = ByteArrayInputStream(whlBytes)
+                )
+            }.isFailure
+            assertTrue(badShaRejected)
+
+            assertTrue(WheelInstaller.uninstall(projectDir, "demo-pkg"))
+        } finally {
+            projectDir.deleteRecursively()
+        }
+    }
+}
+""",
+        f"{test}/RunManagerTest.kt": """package com.koto.studio
+
+import com.koto.studio.domain.model.CodeLanguage
+import com.koto.studio.domain.model.RuntimeKind
+import com.koto.studio.python.PythonRuntimeManager
+import com.koto.studio.runtime.RunManager
+import io.mockk.mockk
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class RunManagerTest {
+    @Test
+    fun routesRuntimesAndParsesQuotedArguments() {
+        val manager = RunManager(mockk<PythonRuntimeManager>(relaxed = true))
+        assertEquals(RuntimeKind.PYTHON_CHAQUOPY, manager.resolveRuntime(CodeLanguage.PYTHON))
+        assertEquals(RuntimeKind.WEB_PREVIEW, manager.resolveRuntime(CodeLanguage.HTML))
+        assertEquals(RuntimeKind.UNAVAILABLE, manager.resolveRuntime(CodeLanguage.KOTLIN))
+
+        val args = manager.parseArguments("--name \\"Koto Studio\\" 'one two' 42")
+        assertEquals(listOf("--name", "Koto Studio", "one two", "42"), args)
+    }
+}
+""",
+        f"{test}/EntryFileSelectorTest.kt": """package com.koto.studio
+
+import com.koto.studio.domain.model.FileNode
+import com.koto.studio.domain.model.ProjectTemplateType
+import com.koto.studio.runtime.EntryFileSelector
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class EntryFileSelectorTest {
+    @Test
+    fun selectsMainPyForPythonAndIndexHtmlForWeb() {
+        val pyFiles = listOf(
+            FileNode("1", "README.md", "README.md", false, 10, 0),
+            FileNode("2", "main.py", "main.py", false, 20, 0)
+        )
+        assertEquals("main.py", EntryFileSelector.selectBestEntry(pyFiles, ProjectTemplateType.PYTHON)?.name)
+
+        val webFiles = listOf(
+            FileNode("1", "styles.css", "styles.css", false, 10, 0),
+            FileNode("2", "index.html", "index.html", false, 20, 0)
+        )
+        assertEquals("index.html", EntryFileSelector.selectBestEntry(webFiles, ProjectTemplateType.WEB)?.name)
+    }
+}
+""",
+        f"{test}/ProjectFileOpsTest.kt": """package com.koto.studio
+
+import com.koto.studio.core.AppResult
+import com.koto.studio.filesystem.ProjectFileOps
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.file.Files
+
+class ProjectFileOpsTest {
+    @Test
+    fun createsFolderRenamesCopiesAndMovesSafely() {
+        val root = Files.createTempDirectory("koto-fops-test").toFile()
+        try {
+            root.resolve("a.py").writeText("print(1)")
+            assertTrue(ProjectFileOps.createDirectory(root, "pkg") is AppResult.Success)
+            assertTrue(ProjectFileOps.copy(root, "a.py", "b.py") is AppResult.Success)
+            assertTrue(ProjectFileOps.rename(root, "b.py", "c.py") is AppResult.Success)
+            assertTrue(ProjectFileOps.move(root, "c.py", "pkg") is AppResult.Success)
+            assertTrue(root.resolve("pkg/c.py").readText() == "print(1)")
+        } finally {
+            root.deleteRecursively()
+        }
     }
 }
 """,

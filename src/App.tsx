@@ -30,16 +30,16 @@ const SETTINGS_KEY = 'koto_studio_settings_v1';
 const CUSTOM_PROJECTS_KEY = 'koto_studio_custom_projects_v1';
 const FAVORITES_KEY = 'koto_studio_favorites_v1';
 
-const ANDROID_PROJECT_ID = 'koto-studio-android-0.1';
+const ANDROID_PROJECT_ID = 'koto-studio-android-0.2';
 
 function buildAndroidProject(): StudioProject {
   const entries = androidBundleRaw as Array<{ path: string; content: string; size: number }>;
   return {
     id: ANDROID_PROJECT_ID,
-    name: 'Koto Studio 0.1 (Android)',
-    language: 'Kotlin / Jetpack Compose',
-    location: 'Koto-Studio-0.1.zip · Gradle 8.10.2',
-    modifiedAt: new Date('2026-12-23T03:30:00Z').getTime(),
+    name: 'Koto Studio 0.2 (Android)',
+    language: 'Kotlin / Compose / Python 3.12',
+    location: 'Koto-Studio-0.2.zip · Chaquopy 17.2 · Gradle 8.10.2',
+    modifiedAt: new Date('2026-12-23T05:15:00Z').getTime(),
     isFavorite: true,
     templateId: 'android',
     readonlyBundle: true,
@@ -381,7 +381,7 @@ export default function App() {
 
   const handleExportDiagnostics = () => {
     const payload = {
-      app: 'Koto Studio 0.1',
+      app: 'Koto Studio 0.2',
       exportedAt: new Date().toISOString(),
       settings,
       projectsCount: allProjects.length,
@@ -441,8 +441,8 @@ export default function App() {
         </nav>
 
         <a
-          href="/Koto-Studio-0.1.zip"
-          download="Koto-Studio-0.1.zip"
+          href="/Koto-Studio-0.2.zip"
+          download="Koto-Studio-0.2.zip"
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--koto-accent)] text-[var(--koto-accent-fg)] hover:opacity-90 whitespace-nowrap shrink-0 transition-opacity"
         >
           <Download className="w-3.5 h-3.5" />
