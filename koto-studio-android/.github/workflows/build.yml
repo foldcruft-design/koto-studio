@@ -55,19 +55,19 @@ jobs:
 
       - name: Compile Debug Kotlin
         id: compile_kotlin
-        run: gradle :app:compileDebugKotlin --stacktrace --no-daemon
+        run: gradle :app:compileDebugKotlin --no-daemon
 
       - name: Compile Unit Tests Kotlin
         id: compile_tests
-        run: gradle :app:compileDebugUnitTestKotlin --stacktrace --no-daemon
+        run: gradle :app:compileDebugUnitTestKotlin --no-daemon
 
       - name: Run Unit Tests
         id: unit_tests
-        run: gradle :app:testDebugUnitTest --stacktrace --no-daemon
+        run: gradle :app:testDebugUnitTest --no-daemon
 
       - name: Run Android Lint
         id: android_lint
-        run: gradle :app:lintDebug --stacktrace --no-daemon
+        run: gradle :app:lintDebug --no-daemon
 
       - name: Assemble Debug APK
         id: assemble_apk

@@ -31,6 +31,7 @@ fun SoraCodeEditorHost(
     onEditorReady: (CodeEditor) -> Unit = {}
 ) {
     val lastBoundKey = remember { arrayOf("") }
+    val lastBoundLanguage = remember { arrayOf<CodeLanguage?>(null) }
     val ignoreChange = remember { booleanArrayOf(false) }
 
     AndroidView(
@@ -38,31 +39,28 @@ fun SoraCodeEditorHost(
         factory = { context ->
             CodeEditor(context).apply {
                 typefaceText = Typeface.MONOSPACE
-                setLineSpacing(2f, 1.25f)
-                isScalable = true
-                setPinLineNumber(true)
                 subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
                     if (!ignoreChange[0]) {
                         onTextChanged(this.text.toString())
                     }
                 }
-                applyKotoTheme(settings.themeMode)
+                applyKotoTheme(settings.themeMode, settings.highlightCurrentLine)
                 onEditorReady(this)
             }
         },
         update = { editor ->
             editor.setTextSize(settings.fontSizeSp.toFloat())
-            editor.setTabWidth(settings.tabSize)
             editor.setWordwrap(settings.wordWrap)
-            editor.setLineNumberEnabled(settings.showLineNumbers)
-            editor.setHighlightCurrentLine(settings.highlightCurrentLine)
-            editor.applyKotoTheme(settings.themeMode)
+            editor.applyKotoTheme(settings.themeMode, settings.highlightCurrentLine)
 
-            val languageInstance = when (language) {
-                CodeLanguage.JAVA, CodeLanguage.KOTLIN, CodeLanguage.GRADLE -> JavaLanguage()
-                else -> EmptyLanguage()
+            if (lastBoundLanguage[0] != language) {
+                val languageInstance = when (language) {
+                    CodeLanguage.JAVA, CodeLanguage.KOTLIN, CodeLanguage.GRADLE -> JavaLanguage()
+                    else -> EmptyLanguage()
+                }
+                editor.setEditorLanguage(languageInstance)
+                lastBoundLanguage[0] = language
             }
-            editor.setEditorLanguage(languageInstance)
 
             if (lastBoundKey[0] != fileKey || editor.text.toString() != text) {
                 ignoreChange[0] = true
@@ -80,7 +78,10 @@ fun SoraCodeEditorHost(
     }
 }
 
-private fun CodeEditor.applyKotoTheme(themeMode: AppThemeMode) {
+private fun CodeEditor.applyKotoTheme(
+    themeMode: AppThemeMode,
+    highlightCurrentLine: Boolean
+) {
     val scheme = colorScheme
     when (themeMode) {
         AppThemeMode.DARK -> {
@@ -88,7 +89,10 @@ private fun CodeEditor.applyKotoTheme(themeMode: AppThemeMode) {
             scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#0C0E11"))
             scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#667080"))
             scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#EEF1F5"))
-            scheme.setColor(EditorColorScheme.CURRENT_LINE, Color.parseColor("#171B22"))
+            scheme.setColor(
+                EditorColorScheme.CURRENT_LINE,
+                if (highlightCurrentLine) Color.parseColor("#171B22") else Color.TRANSPARENT
+            )
             scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#C8D0DC"))
         }
         AppThemeMode.AMOLED -> {
@@ -96,7 +100,10 @@ private fun CodeEditor.applyKotoTheme(themeMode: AppThemeMode) {
             scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#000000"))
             scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#6E7888"))
             scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#F2F5F8"))
-            scheme.setColor(EditorColorScheme.CURRENT_LINE, Color.parseColor("#0D0F13"))
+            scheme.setColor(
+                EditorColorScheme.CURRENT_LINE,
+                if (highlightCurrentLine) Color.parseColor("#0D0F13") else Color.TRANSPARENT
+            )
             scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#E4E9F0"))
         }
         AppThemeMode.LIGHT -> {
@@ -104,7 +111,10 @@ private fun CodeEditor.applyKotoTheme(themeMode: AppThemeMode) {
             scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#F8F9FB"))
             scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#687385"))
             scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#111316"))
-            scheme.setColor(EditorColorScheme.CURRENT_LINE, Color.parseColor("#F0F3F7"))
+            scheme.setColor(
+                EditorColorScheme.CURRENT_LINE,
+                if (highlightCurrentLine) Color.parseColor("#F0F3F7") else Color.TRANSPARENT
+            )
             scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#222730"))
         }
     }
