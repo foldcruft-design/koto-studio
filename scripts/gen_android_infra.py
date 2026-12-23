@@ -68,7 +68,8 @@ include(":app")
 }
 """,
         "gradle.properties": """org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8
-org.gradle.parallel=true
+# Disabled to prevent Gradle/KSP/Chaquopy state-lock failures during :app:kspDebugKotlin
+org.gradle.parallel=false
 org.gradle.caching=true
 android.useAndroidX=true
 android.nonTransitiveRClass=true
@@ -77,7 +78,7 @@ kotlin.code.style=official
         "gradle/libs.versions.toml": """[versions]
 agp = "8.7.3"
 kotlin = "2.0.21"
-ksp = "2.0.21-1.0.27"
+ksp = "2.0.21-1.0.28"
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
 activityCompose = "1.9.3"
@@ -136,7 +137,7 @@ chaquopy = { id = "com.chaquo.python", version.ref = "chaquopy" }
 """,
         "gradle/wrapper/gradle-wrapper.properties": """distributionBase=GRADLE_USER_HOME
 distributionPath=wrapper/dists
-distributionUrl=https\\://services.gradle.org/distributions/gradle-8.10.2-bin.zip
+distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
 networkTimeout=10000
 validateDistributionUrl=true
 zipStoreBase=GRADLE_USER_HOME
@@ -144,7 +145,7 @@ zipStorePath=wrapper/dists
 """,
         "gradlew": """#!/bin/sh
 #
-# Koto Studio Gradle Wrapper launcher script (Gradle 8.10.2).
+# Koto Studio Gradle Wrapper launcher script (Gradle 8.11.1).
 # Runs gradle-wrapper.jar when present, otherwise delegates to system gradle.
 #
 
@@ -162,7 +163,7 @@ elif command -v gradle >/dev/null 2>&1; then
     exec gradle "$@"
 else
     echo "ERROR: Neither gradle-wrapper.jar nor system gradle found."
-    echo "Run 'gradle wrapper --gradle-version 8.10.2' or build via GitHub Actions (.github/workflows/build.yml)."
+    echo "Run 'gradle wrapper --gradle-version 8.11.1' or build via GitHub Actions (.github/workflows/build.yml)."
     exit 1
 fi
 """,
@@ -187,7 +188,7 @@ if %ERRORLEVEL%==0 (
 )
 
 echo ERROR: Neither gradle-wrapper.jar nor system gradle found.
-echo Install Gradle 8.10.2 or run the build in GitHub Actions (.github/workflows/build.yml).
+echo Install Gradle 8.11.1 or run the build in GitHub Actions (.github/workflows/build.yml).
 exit /b 1
 """,
         ".github/workflows/build.yml": """name: Build Koto Studio APK
@@ -230,10 +231,10 @@ jobs:
         with:
           packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
 
-      - name: Set up Gradle 8.10.2 with caching
+      - name: Set up Gradle 8.11.1 with caching
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.11.1"
           cache-read-only: false
 
       - name: Ensure gradlew is executable
@@ -340,7 +341,7 @@ jobs:
           packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.11.1"
       - name: Test and assemble APK
         run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
       - name: Attach APK to GitHub Release
@@ -650,14 +651,14 @@ dependencies {
 
 - **JDK**: 17 (Temurin рекомендуется)
 - **Python**: 3.12 (обязателен для Chaquopy 17.2.0 — версия buildPython должна совпадать с runtime `version = "3.12"`)
-- **Gradle**: 8.10.2
+- **Gradle**: 8.11.1
 - **Android SDK**: API 35 (`platforms;android-35`, `build-tools;35.0.0`, `platform-tools`)
 - **minSdk**: 26 (Android 8.0)
 
 ## Сборка через GitHub Actions (рекомендуется)
 
 1. Загрузите содержимое архива `Koto-Studio-0.2.zip` в репозиторий GitHub (или обновите `koto-studio-android/` и `.github/workflows/`).
-2. Во вкладке **Actions** запустится workflow **Build Koto Studio APK** (JDK 17 + Python 3.12 + Android SDK 35 + Gradle 8.10.2).
+2. Во вкладке **Actions** запустится workflow **Build Koto Studio APK** (JDK 17 + Python 3.12 + Android SDK 35 + Gradle 8.11.1).
 3. После завершения скачайте готовый APK из **Artifacts → Koto-Studio-0.2-debug-apk**.
 4. Сводка шагов и отчёты (unit tests, lintDebug) публикуются в **Artifacts → Koto-Studio-0.2-reports**.
 
@@ -680,7 +681,7 @@ pip {
 ## Локальная сборка
 
 ```bash
-gradle wrapper --gradle-version 8.10.2
+gradle wrapper --gradle-version 8.11.1
 ./gradlew :app:compileDebugKotlin
 ./gradlew :app:compileDebugUnitTestKotlin
 ./gradlew :app:testDebugUnitTest

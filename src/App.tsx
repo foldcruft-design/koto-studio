@@ -38,7 +38,7 @@ function buildAndroidProject(): StudioProject {
     id: ANDROID_PROJECT_ID,
     name: 'Koto Studio 0.2 (Android)',
     language: 'Kotlin / Compose / Python 3.12',
-    location: 'Koto-Studio-0.2.zip · Chaquopy 17.2 · Gradle 8.10.2',
+    location: 'Koto-Studio-0.2.zip · Chaquopy 17.2 · Gradle 8.11.1',
     modifiedAt: new Date('2026-12-23T05:15:00Z').getTime(),
     isFavorite: true,
     templateId: 'android',

@@ -19,5 +19,5 @@ if %ERRORLEVEL%==0 (
 )
 
 echo ERROR: Neither gradle-wrapper.jar nor system gradle found.
-echo Install Gradle 8.10.2 or run the build in GitHub Actions (.github/workflows/build.yml).
+echo Install Gradle 8.11.1 or run the build in GitHub Actions (.github/workflows/build.yml).
 exit /b 1
