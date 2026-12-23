@@ -38,27 +38,29 @@ class StandaloneFilesManager(private val filesRoot: File) {
         val src = FileSafetyUtils.resolveSafeChild(baseDir, relativePath)
         require(src.exists()) { "Исходный объект не найден" }
         val parent = src.parentFile ?: baseDir
-        var idx = 1
-        val dst = run {
-            while (true) {
-                val candidateName = if (src.isDirectory) {
-                    "${src.name}_copy$idx"
-                } else {
-                    val stem = src.nameWithoutExtension
-                    val ext = src.extension
-                    if (ext.isNotEmpty()) "${stem}_copy$idx.$ext" else "${src.name}_copy$idx"
-                }
-                val candidate = File(parent, candidateName)
-                if (!candidate.exists()) return@run candidate
-                idx++
-            }
-        }
+        val dst = findUniqueCopyTarget(src, parent)
         if (src.isDirectory) {
             src.copyRecursively(dst, overwrite = false)
         } else {
             src.copyTo(dst, overwrite = false)
         }
         dst
+    }
+
+    private fun findUniqueCopyTarget(src: File, parent: File): File {
+        var idx = 1
+        while (true) {
+            val candidateName = if (src.isDirectory) {
+                "${src.name}_copy$idx"
+            } else {
+                val stem = src.nameWithoutExtension
+                val ext = src.extension
+                if (ext.isNotEmpty()) "${stem}_copy$idx.$ext" else "${src.name}_copy$idx"
+            }
+            val candidate = File(parent, candidateName)
+            if (!candidate.exists()) return candidate
+            idx++
+        }
     }
 
     fun listRecursive(baseDir: File = rootDir, currentDir: File = baseDir): List<FileNode> {
