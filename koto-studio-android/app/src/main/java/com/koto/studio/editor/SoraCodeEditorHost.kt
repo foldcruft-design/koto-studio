@@ -146,37 +146,48 @@ private fun CodeEditor.applyKotoTheme(
     val scheme = colorScheme
     when (themeMode) {
         AppThemeMode.DARK -> {
-            scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#0F1115"))
-            scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#0C0E11"))
-            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#667080"))
-            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#EEF1F5"))
+            scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#111318"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#111318"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#5E6B7D"))
+            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#E6EDF3"))
             scheme.setColor(
                 EditorColorScheme.CURRENT_LINE,
-                if (highlightCurrentLine) Color.parseColor("#171B22") else Color.TRANSPARENT
+                if (highlightCurrentLine) Color.parseColor("#191D24") else Color.TRANSPARENT
             )
-            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#C8D0DC"))
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#79B8FF"))
         }
         AppThemeMode.AMOLED -> {
             scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#000000"))
             scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#000000"))
-            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#6E7888"))
-            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#F2F5F8"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#5A616C"))
+            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#F1F1F1"))
             scheme.setColor(
                 EditorColorScheme.CURRENT_LINE,
-                if (highlightCurrentLine) Color.parseColor("#0D0F13") else Color.TRANSPARENT
+                if (highlightCurrentLine) Color.parseColor("#101114") else Color.TRANSPARENT
             )
-            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#E4E9F0"))
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#79B8FF"))
         }
         AppThemeMode.LIGHT -> {
-            scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#FFFFFF"))
-            scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#F8F9FB"))
-            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#687385"))
-            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#111316"))
+            scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#F8FAFC"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#F1F5F9"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#6E7781"))
+            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#1F2328"))
             scheme.setColor(
                 EditorColorScheme.CURRENT_LINE,
-                if (highlightCurrentLine) Color.parseColor("#F0F3F7") else Color.TRANSPARENT
+                if (highlightCurrentLine) Color.parseColor("#EEF2F7") else Color.TRANSPARENT
             )
-            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#222730"))
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#0969DA"))
+        }
+        AppThemeMode.NORD -> {
+            scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#2E3440"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#2E3440"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#616E88"))
+            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#ECEFF4"))
+            scheme.setColor(
+                EditorColorScheme.CURRENT_LINE,
+                if (highlightCurrentLine) Color.parseColor("#3B4252") else Color.TRANSPARENT
+            )
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#88C0D0"))
         }
     }
 }

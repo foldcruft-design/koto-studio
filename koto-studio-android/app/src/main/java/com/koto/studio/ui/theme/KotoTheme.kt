@@ -13,6 +13,7 @@ fun KotoStudioTheme(
         AppThemeMode.DARK -> KotoDarkColors
         AppThemeMode.AMOLED -> KotoAmoledColors
         AppThemeMode.LIGHT -> KotoLightColors
+        AppThemeMode.NORD -> KotoNordColors
     }
     MaterialTheme(
         colorScheme = colors,

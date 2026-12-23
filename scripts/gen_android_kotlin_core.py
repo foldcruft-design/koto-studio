@@ -66,24 +66,39 @@ class KotoStudioApp : Application() {
 """,
         f"{base}/MainActivity.kt": """package com.koto.studio
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.koto.studio.domain.model.AppThemeMode
 import com.koto.studio.navigation.KotoNavHost
 import com.koto.studio.ui.theme.KotoStudioTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         val app = application as KotoStudioApp
         setContent {
             val settings by app.settingsRepository.settings.collectAsState(
                 initial = com.koto.studio.domain.model.StudioSettings()
             )
+            LaunchedEffect(settings.themeMode) {
+                val style = if (settings.themeMode == AppThemeMode.LIGHT) {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
             KotoStudioTheme(themeMode = settings.themeMode) {
                 KotoNavHost(app = app, settings = settings)
             }
@@ -399,24 +414,25 @@ data class JsConsoleMessage(
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class AppThemeMode(val displayName: String) {
-    DARK("Тёмная (Графит)"),
-    LIGHT("Светлая"),
-    AMOLED("AMOLED (Чёрная)")
+enum class AppThemeMode(val displayName: String, val description: String) {
+    DARK("Koto Graphite", "Фирменная графитовая тема (#111318) со спокойным синим акцентом"),
+    AMOLED("Koto AMOLED", "Глубокий чёрный (#000000) для OLED-экранов"),
+    LIGHT("Koto Silver", "Светлая профессиональная тема для яркого освещения"),
+    NORD("Nord", "Холодные спокойные арктические оттенки")
 }
 
 @Serializable
 enum class SyntaxColorScheme(val displayName: String) {
     KOTO_GRAPHITE("Koto Graphite"),
-    NORD_SILVER("Nord Silver"),
-    MINIMAL_MONO("Minimal Mono")
+    NORD_SILVER("Nord"),
+    MINIMAL_MONO("Koto Silver")
 }
 
 @Serializable
 enum class EditorFontFamily(val displayName: String) {
-    JETBRAINS_MONO("JetBrains Mono"),
-    SOURCE_CODE_PRO("Source Code Pro"),
-    SYSTEM_MONO("Системный моно")
+    JETBRAINS_MONO("JetBrains Mono (fallback: system mono)"),
+    SOURCE_CODE_PRO("Source Code Pro (fallback: system mono)"),
+    SYSTEM_MONO("Системный моноширинный")
 }
 
 @Serializable
@@ -432,8 +448,22 @@ data class StudioSettings(
     val showLineNumbers: Boolean = true,
     val highlightCurrentLine: Boolean = true,
     val autoClosePairs: Boolean = true,
-    val restoreTabsOnLaunch: Boolean = true
-)
+    val restoreTabsOnLaunch: Boolean = true,
+    val showIndentGuides: Boolean = true,
+    val showKeyboardToolbar: Boolean = true,
+    val keyboardSymbolsOrder: String = DEFAULT_KEYBOARD_SYMBOLS,
+    val terminalFontSizeSp: Int = 12,
+    val terminalAutoOpenOnRun: Boolean = true,
+    val autoCollapseConsoleOnIme: Boolean = true,
+    val autoCloseDrawerOnSelect: Boolean = true,
+    val saveBeforeRun: Boolean = true,
+    val highRefreshRateMode: Boolean = true,
+    val largeFileThresholdKb: Int = 512
+) {
+    companion object {
+        const val DEFAULT_KEYBOARD_SYMBOLS = "Tab,←,→,(,),{,},[,],:,;,\\\",',_,=,/,-,+"
+    }
+}
 """,
         f"{base}/domain/repository/Repositories.kt": """package com.koto.studio.domain.repository
 
@@ -615,6 +645,16 @@ class SettingsDataStore(private val context: Context) {
         val HIGHLIGHT_LINE = booleanPreferencesKey("highlight_current_line")
         val AUTO_CLOSE_PAIRS = booleanPreferencesKey("auto_close_pairs")
         val RESTORE_TABS = booleanPreferencesKey("restore_tabs")
+        val INDENT_GUIDES = booleanPreferencesKey("show_indent_guides")
+        val SHOW_KB_BAR = booleanPreferencesKey("show_keyboard_toolbar")
+        val KB_SYMBOLS = stringPreferencesKey("keyboard_symbols_order")
+        val TERM_FONT = intPreferencesKey("terminal_font_size_sp")
+        val TERM_AUTO_OPEN = booleanPreferencesKey("terminal_auto_open_on_run")
+        val AUTO_COLLAPSE_IME = booleanPreferencesKey("auto_collapse_console_on_ime")
+        val AUTO_CLOSE_DRAWER = booleanPreferencesKey("auto_close_drawer_on_select")
+        val SAVE_BEFORE_RUN = booleanPreferencesKey("save_before_run")
+        val HIGH_REFRESH = booleanPreferencesKey("high_refresh_rate_mode")
+        val LARGE_THRESHOLD_KB = intPreferencesKey("large_file_threshold_kb")
     }
 
     val settingsFlow: Flow<StudioSettings> = context.kotoSettingsDataStore.data.map { prefs ->
@@ -633,7 +673,18 @@ class SettingsDataStore(private val context: Context) {
             showLineNumbers = prefs[Keys.LINE_NUMBERS] ?: true,
             highlightCurrentLine = prefs[Keys.HIGHLIGHT_LINE] ?: true,
             autoClosePairs = prefs[Keys.AUTO_CLOSE_PAIRS] ?: true,
-            restoreTabsOnLaunch = prefs[Keys.RESTORE_TABS] ?: true
+            restoreTabsOnLaunch = prefs[Keys.RESTORE_TABS] ?: true,
+            showIndentGuides = prefs[Keys.INDENT_GUIDES] ?: true,
+            showKeyboardToolbar = prefs[Keys.SHOW_KB_BAR] ?: true,
+            keyboardSymbolsOrder = prefs[Keys.KB_SYMBOLS]?.takeIf { it.isNotBlank() }
+                ?: StudioSettings.DEFAULT_KEYBOARD_SYMBOLS,
+            terminalFontSizeSp = (prefs[Keys.TERM_FONT] ?: 12).coerceIn(9, 20),
+            terminalAutoOpenOnRun = prefs[Keys.TERM_AUTO_OPEN] ?: true,
+            autoCollapseConsoleOnIme = prefs[Keys.AUTO_COLLAPSE_IME] ?: true,
+            autoCloseDrawerOnSelect = prefs[Keys.AUTO_CLOSE_DRAWER] ?: true,
+            saveBeforeRun = prefs[Keys.SAVE_BEFORE_RUN] ?: true,
+            highRefreshRateMode = prefs[Keys.HIGH_REFRESH] ?: true,
+            largeFileThresholdKb = (prefs[Keys.LARGE_THRESHOLD_KB] ?: 512).coerceIn(128, 4096)
         )
     }
 
@@ -651,6 +702,16 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.HIGHLIGHT_LINE] = settings.highlightCurrentLine
             prefs[Keys.AUTO_CLOSE_PAIRS] = settings.autoClosePairs
             prefs[Keys.RESTORE_TABS] = settings.restoreTabsOnLaunch
+            prefs[Keys.INDENT_GUIDES] = settings.showIndentGuides
+            prefs[Keys.SHOW_KB_BAR] = settings.showKeyboardToolbar
+            prefs[Keys.KB_SYMBOLS] = settings.keyboardSymbolsOrder
+            prefs[Keys.TERM_FONT] = settings.terminalFontSizeSp.coerceIn(9, 20)
+            prefs[Keys.TERM_AUTO_OPEN] = settings.terminalAutoOpenOnRun
+            prefs[Keys.AUTO_COLLAPSE_IME] = settings.autoCollapseConsoleOnIme
+            prefs[Keys.AUTO_CLOSE_DRAWER] = settings.autoCloseDrawerOnSelect
+            prefs[Keys.SAVE_BEFORE_RUN] = settings.saveBeforeRun
+            prefs[Keys.HIGH_REFRESH] = settings.highRefreshRateMode
+            prefs[Keys.LARGE_THRESHOLD_KB] = settings.largeFileThresholdKb.coerceIn(128, 4096)
         }
     }
 }
@@ -1350,37 +1411,48 @@ private fun CodeEditor.applyKotoTheme(
     val scheme = colorScheme
     when (themeMode) {
         AppThemeMode.DARK -> {
-            scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#0F1115"))
-            scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#0C0E11"))
-            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#667080"))
-            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#EEF1F5"))
+            scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#111318"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#111318"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#5E6B7D"))
+            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#E6EDF3"))
             scheme.setColor(
                 EditorColorScheme.CURRENT_LINE,
-                if (highlightCurrentLine) Color.parseColor("#171B22") else Color.TRANSPARENT
+                if (highlightCurrentLine) Color.parseColor("#191D24") else Color.TRANSPARENT
             )
-            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#C8D0DC"))
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#79B8FF"))
         }
         AppThemeMode.AMOLED -> {
             scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#000000"))
             scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#000000"))
-            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#6E7888"))
-            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#F2F5F8"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#5A616C"))
+            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#F1F1F1"))
             scheme.setColor(
                 EditorColorScheme.CURRENT_LINE,
-                if (highlightCurrentLine) Color.parseColor("#0D0F13") else Color.TRANSPARENT
+                if (highlightCurrentLine) Color.parseColor("#101114") else Color.TRANSPARENT
             )
-            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#E4E9F0"))
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#79B8FF"))
         }
         AppThemeMode.LIGHT -> {
-            scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#FFFFFF"))
-            scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#F8F9FB"))
-            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#687385"))
-            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#111316"))
+            scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#F8FAFC"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#F1F5F9"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#6E7781"))
+            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#1F2328"))
             scheme.setColor(
                 EditorColorScheme.CURRENT_LINE,
-                if (highlightCurrentLine) Color.parseColor("#F0F3F7") else Color.TRANSPARENT
+                if (highlightCurrentLine) Color.parseColor("#EEF2F7") else Color.TRANSPARENT
             )
-            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#222730"))
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#0969DA"))
+        }
+        AppThemeMode.NORD -> {
+            scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#2E3440"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#2E3440"))
+            scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#616E88"))
+            scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#ECEFF4"))
+            scheme.setColor(
+                EditorColorScheme.CURRENT_LINE,
+                if (highlightCurrentLine) Color.parseColor("#3B4252") else Color.TRANSPARENT
+            )
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#88C0D0"))
         }
     }
 }

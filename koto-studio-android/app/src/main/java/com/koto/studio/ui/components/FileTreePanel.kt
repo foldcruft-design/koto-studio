@@ -1,25 +1,34 @@
 package com.koto.studio.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,21 +42,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.koto.studio.domain.model.FileNode
 
-private data class FlatTreeRow(val node: FileNode, val depth: Int)
+private data class FlatTreeRow(val node: FileNode, val depth: Int, val expanded: Boolean)
 
 @Composable
 fun FileTreePanel(
     title: String,
     nodes: List<FileNode>,
     activeRelativePath: String? = null,
+    dirtyRelativePaths: Set<String> = emptySet(),
     onFileClick: (FileNode) -> Unit,
     onCreateFile: (String) -> Unit,
     onCreateFolder: (String) -> Unit = {},
+    onRefreshTree: () -> Unit = {},
     onRenameNode: (FileNode, String) -> Unit = { _, _ -> },
     onCopyNode: (FileNode, String) -> Unit = { _, _ -> },
     onMoveNode: (FileNode, String) -> Unit = { _, _ -> },
@@ -55,6 +68,7 @@ fun FileTreePanel(
     modifier: Modifier = Modifier
 ) {
     var expandedPaths by remember { mutableStateOf(setOf<String>()) }
+    var searchQuery by remember { mutableStateOf("") }
     var showCreateFileDialog by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var targetParentPath by remember { mutableStateOf("") }
@@ -63,14 +77,23 @@ fun FileTreePanel(
     var moveTarget by remember { mutableStateOf<FileNode?>(null) }
     var deleteTarget by remember { mutableStateOf<FileNode?>(null) }
 
-    val flatRows = remember(nodes, expandedPaths) {
+    val flatRows = remember(nodes, expandedPaths, searchQuery) {
+        val q = searchQuery.trim().lowercase()
         buildList {
             fun walk(items: List<FileNode>, depth: Int) {
                 items.sortedWith(compareBy<FileNode> { !it.isDirectory }.thenBy { it.name.lowercase() })
                     .forEach { item ->
-                        add(FlatTreeRow(item, depth))
-                        if (item.isDirectory && (item.relativePath in expandedPaths || depth == 0)) {
-                            walk(item.children, depth + 1)
+                        if (q.isNotEmpty()) {
+                            if (!item.isDirectory && item.name.lowercase().contains(q)) {
+                                add(FlatTreeRow(item, 0, false))
+                            }
+                            if (item.isDirectory) walk(item.children, 0)
+                        } else {
+                            val isExp = item.relativePath in expandedPaths || depth == 0
+                            add(FlatTreeRow(item, depth, isExp))
+                            if (item.isDirectory && isExp) {
+                                walk(item.children, depth + 1)
+                            }
                         }
                     }
             }
@@ -78,50 +101,90 @@ fun FileTreePanel(
         }
     }
 
-    Column(modifier = modifier.padding(10.dp)) {
+    Column(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = {
-                targetParentPath = ""
-                showCreateFileDialog = true
-            }) {
-                Icon(Icons.Default.Add, contentDescription = "Создать файл")
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "ФАЙЛЫ ПРОЕКТА",
+                    fontSize = 10.sp,
+                    letterSpacing = 0.8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            IconButton(onClick = {
-                targetParentPath = ""
-                showCreateFolderDialog = true
-            }) {
-                Icon(Icons.Default.CreateNewFolder, contentDescription = "Создать папку")
+            IconButton(
+                onClick = {
+                    targetParentPath = ""
+                    showCreateFileDialog = true
+                },
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Новый файл", modifier = Modifier.size(18.dp))
+            }
+            IconButton(
+                onClick = {
+                    targetParentPath = ""
+                    showCreateFolderDialog = true
+                },
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(Icons.Default.CreateNewFolder, contentDescription = "Новая папка", modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onRefreshTree, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Refresh, contentDescription = "Обновить дерево", modifier = Modifier.size(17.dp))
             }
         }
 
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            singleLine = true,
+            placeholder = { Text("Поиск файла…", fontSize = 12.sp) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
+        )
+        Spacer(Modifier.height(6.dp))
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+        Spacer(Modifier.height(4.dp))
+
         if (flatRows.isEmpty()) {
             Text(
-                text = "Папка проекта пуста. Создайте первый файл.",
+                text = if (searchQuery.isNotBlank()) "Ничего не найдено." else "Папка проекта пуста. Создайте первый файл.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(8.dp)
+                modifier = Modifier.padding(10.dp)
             )
         } else {
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 items(flatRows, key = { it.node.id }) { row ->
                     val node = row.node
                     var menuOpen by remember { mutableStateOf(false) }
                     val isActive = node.relativePath == activeRelativePath
+                    val isDirty = node.relativePath in dirtyRelativePaths
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                else androidx.compose.ui.graphics.Color.Transparent
+                            )
                             .clickable {
                                 if (node.isDirectory) {
                                     expandedPaths = if (node.relativePath in expandedPaths) {
@@ -133,17 +196,27 @@ fun FileTreePanel(
                                     onFileClick(node)
                                 }
                             }
-                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                            .padding(vertical = 7.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Spacer(Modifier.width((row.depth * 14).dp))
-                        Icon(
-                            imageVector = if (node.isDirectory) Icons.Default.Folder else Icons.Default.Description,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = if (isActive) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (node.isDirectory) {
+                            Icon(
+                                imageVector = if (row.expanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Icon(
+                                imageVector = if (row.expanded) Icons.Default.FolderOpen else Icons.Default.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                            )
+                        } else {
+                            Spacer(Modifier.width(4.dp))
+                            LanguageBadge(spec = badgeForFileName(node.name), size = 18.dp)
+                        }
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = node.name,
@@ -151,18 +224,30 @@ fun FileTreePanel(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             fontSize = 13.sp,
+                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (isActive) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurface
                         )
-                        IconButton(
-                            onClick = { menuOpen = true },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.MoreVert,
-                                contentDescription = "Действия с ${node.name}",
-                                modifier = Modifier.size(16.dp)
+                        if (isDirty) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
                             )
+                        }
+                        Box {
+                            IconButton(
+                                onClick = { menuOpen = true },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.MoreVert,
+                                    contentDescription = "Действия с ${node.name}",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 if (node.isDirectory) {
                                     DropdownMenuItem(
@@ -204,7 +289,7 @@ fun FileTreePanel(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Удалить") },
+                                    text = { Text("Удалить", color = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         menuOpen = false
                                         deleteTarget = node
@@ -231,7 +316,6 @@ fun FileTreePanel(
             onDismiss = { showCreateFileDialog = false }
         )
     }
-
     if (showCreateFolderDialog) {
         TextInputDialog(
             title = "Новая папка",
@@ -245,7 +329,6 @@ fun FileTreePanel(
             onDismiss = { showCreateFolderDialog = false }
         )
     }
-
     renameTarget?.let { node ->
         TextInputDialog(
             title = "Переименовать",
@@ -259,13 +342,11 @@ fun FileTreePanel(
             onDismiss = { renameTarget = null }
         )
     }
-
     copyTarget?.let { node ->
-        val defaultCopy = node.relativePath + ".copy"
         TextInputDialog(
             title = "Копировать",
             label = "Относительный путь копии",
-            initial = defaultCopy,
+            initial = node.relativePath + ".copy",
             confirmLabel = "Копировать",
             onConfirm = { value ->
                 copyTarget = null
@@ -274,7 +355,6 @@ fun FileTreePanel(
             onDismiss = { copyTarget = null }
         )
     }
-
     moveTarget?.let { node ->
         TextInputDialog(
             title = "Переместить",
@@ -288,7 +368,6 @@ fun FileTreePanel(
             onDismiss = { moveTarget = null }
         )
     }
-
     deleteTarget?.let { node ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },

@@ -20,6 +20,8 @@ import androidx.navigation.compose.rememberNavController
 import com.koto.studio.KotoStudioApp
 import com.koto.studio.core.AppResult
 import com.koto.studio.core.FileSafetyUtils
+import com.koto.studio.domain.model.AppThemeMode
+import com.koto.studio.domain.model.CodeLanguage
 import com.koto.studio.domain.model.EditorTab
 import com.koto.studio.domain.model.FileNode
 import com.koto.studio.domain.model.InstalledPackageRecord
@@ -38,10 +40,12 @@ import com.koto.studio.projects.SafeZipManager
 import com.koto.studio.runtime.EntryFileSelector
 import com.koto.studio.runtime.RunDispatchResult
 import com.koto.studio.settings.DiagnosticsExporter
-import com.koto.studio.ui.components.BottomPanelTab
 import com.koto.studio.settings.SettingsScreen
+import com.koto.studio.ui.components.BottomPanelTab
+import com.koto.studio.ui.components.ConsoleSheetState
 import com.koto.studio.ui.screens.EditorWorkspaceScreen
 import com.koto.studio.ui.screens.HomeScreen
+import com.koto.studio.ui.screens.PackagesScreen
 import com.koto.studio.ui.screens.WebPreviewScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,6 +63,17 @@ fun KotoNavHost(
     val projects by app.projectRepository.observeProjects().collectAsState(initial = emptyList())
     val fileTreeManager = remember { SafFileTreeManager(app) }
     var pendingExportProject by remember { mutableStateOf<ProjectRecord?>(null) }
+    var lastActiveProjectId by remember { mutableStateOf<String?>(null) }
+    var fileCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+
+    LaunchedEffect(projects) {
+        fileCounts = withContext(Dispatchers.IO) {
+            projects.associate { project ->
+                val dir = File(project.locationUri)
+                project.id to if (dir.exists()) countProjectFiles(dir) else 0
+            }
+        }
+    }
 
     val openFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -160,7 +175,55 @@ fun KotoNavHost(
         composable(KotoRoutes.HOME) {
             HomeScreen(
                 projects = projects,
+                fileCounts = fileCounts,
                 onOpenProject = { navController.navigate(KotoRoutes.editor(it.id)) },
+                onCreateQuickFile = { fileName, language, targetProjectId ->
+                    scope.launch(Dispatchers.IO) {
+                        val safeName = if (FileSafetyUtils.isValidFileName(fileName)) fileName else {
+                            val ext = language.extensions.firstOrNull() ?: "txt"
+                            "script.$ext"
+                        }
+                        val targetProject = if (targetProjectId != null) {
+                            projects.firstOrNull { it.id == targetProjectId }
+                        } else null
+
+                        val record = if (targetProject != null) {
+                            targetProject
+                        } else {
+                            val id = UUID.randomUUID().toString()
+                            val dir = File(app.filesDir, "projects/$id").apply { mkdirs() }
+                            val created = ProjectRecord(
+                                id = id,
+                                name = safeName.substringBeforeLast(".").ifBlank { "Quick Script" },
+                                language = language.displayName,
+                                locationUri = dir.absolutePath,
+                                modifiedAtMillis = System.currentTimeMillis(),
+                                templateType = if (language == CodeLanguage.PYTHON) ProjectTemplateType.PYTHON
+                                else if (language == CodeLanguage.HTML) ProjectTemplateType.WEB
+                                else ProjectTemplateType.EMPTY
+                            )
+                            app.projectRepository.upsert(created)
+                            created
+                        }
+                        val dir = File(record.locationUri).apply { mkdirs() }
+                        val starter = starterContentFor(language, safeName)
+                        val targetFile = FileSafetyUtils.resolveSafeChild(dir, safeName)
+                        if (!targetFile.exists()) {
+                            targetFile.writeText(starter, Charsets.UTF_8)
+                        }
+                        app.sessionStore.save(
+                            record.id,
+                            ProjectSessionState(
+                                openRelativePaths = listOf(safeName),
+                                activeRelativePath = safeName,
+                                cursorByPath = mapOf(safeName to "1:1")
+                            )
+                        )
+                        withContext(Dispatchers.Main) {
+                            navController.navigate(KotoRoutes.editor(record.id))
+                        }
+                    }
+                },
                 onCreateProject = { name, tpl ->
                     scope.launch {
                         val res = app.projectManager.createProject(name, tpl)
@@ -190,12 +253,101 @@ fun KotoNavHost(
 
         composable(KotoRoutes.SETTINGS) {
             val pythonInfo = remember { app.pythonRuntime.getRuntimeVersionInfo() }
+            val activeId = lastActiveProjectId ?: projects.firstOrNull()?.id
             SettingsScreen(
                 settings = settings,
                 pythonInfo = pythonInfo,
+                hasActiveProject = activeId != null,
                 onBack = { navController.popBackStack() },
                 onUpdate = { transform -> scope.launch { app.settingsRepository.update(transform) } },
+                onOpenPackages = activeId?.let { id -> { navController.navigate(KotoRoutes.packages(id)) } },
                 onExportDiagnostics = { exportDiagnosticsLauncher.launch("koto-studio-diagnostics.txt") }
+            )
+        }
+
+        composable(KotoRoutes.PACKAGES) { backStack ->
+            val projectId = backStack.arguments?.getString("projectId").orEmpty()
+            val project = projects.firstOrNull { it.id == projectId }
+            val projectDir = project?.let { File(it.locationUri) }
+            var installedPackages by remember(projectId) { mutableStateOf<List<InstalledPackageRecord>>(emptyList()) }
+            var searchedPackage by remember(projectId) { mutableStateOf<PyPiPackageInfo?>(null) }
+            var packageOp by remember(projectId) { mutableStateOf(PackageOperationState()) }
+            var requirementsText by remember(projectId) { mutableStateOf("") }
+
+            fun refreshPackages() {
+                val dir = projectDir ?: return
+                installedPackages = WheelInstaller.listInstalled(dir)
+                val reqFile = File(dir, "requirements.txt")
+                requirementsText = if (reqFile.exists()) reqFile.readText(Charsets.UTF_8) else ""
+            }
+
+            LaunchedEffect(projectId, project?.locationUri) {
+                refreshPackages()
+            }
+
+            PackagesScreen(
+                projectName = project?.name ?: "Проект",
+                installedPackages = installedPackages,
+                searchedPackage = searchedPackage,
+                operationState = packageOp,
+                requirementsText = requirementsText,
+                onBack = { navController.popBackStack() },
+                onRefresh = { refreshPackages() },
+                onSearch = { query ->
+                    scope.launch {
+                        packageOp = PackageOperationState(busy = true, packageName = query, stage = "Поиск на PyPI…", progressPercent = 30)
+                        when (val res = app.packageController.search(query)) {
+                            is AppResult.Success -> {
+                                searchedPackage = res.value
+                                packageOp = PackageOperationState()
+                            }
+                            is AppResult.Failure -> {
+                                searchedPackage = null
+                                packageOp = PackageOperationState(lastError = res.message)
+                            }
+                        }
+                    }
+                },
+                onInstall = { pkgName, version ->
+                    val dir = projectDir ?: return@PackagesScreen
+                    scope.launch {
+                        app.packageController.install(
+                            projectDir = dir,
+                            packageName = pkgName,
+                            version = version,
+                            onProgress = { state -> packageOp = state }
+                        )
+                        installedPackages = WheelInstaller.listInstalled(dir)
+                    }
+                },
+                onUninstall = { pkgName ->
+                    val dir = projectDir ?: return@PackagesScreen
+                    val removed = WheelInstaller.uninstall(dir, pkgName)
+                    installedPackages = WheelInstaller.listInstalled(dir)
+                    packageOp = if (removed) {
+                        PackageOperationState(lastLog = "Удалён пакет: $pkgName")
+                    } else {
+                        PackageOperationState(lastError = "Не удалось удалить $pkgName (возможно, встроен в APK)")
+                    }
+                },
+                onSaveRequirements = { updated ->
+                    val dir = projectDir ?: return@PackagesScreen
+                    requirementsText = updated
+                    File(dir, "requirements.txt").writeText(updated, Charsets.UTF_8)
+                    packageOp = PackageOperationState(lastLog = "requirements.txt сохранён")
+                },
+                onInstallRequirements = {
+                    val dir = projectDir ?: return@PackagesScreen
+                    scope.launch {
+                        val reqFile = File(dir, "requirements.txt")
+                        val logs = app.packageController.installFromRequirements(dir, reqFile) { state ->
+                            packageOp = state
+                        }
+                        installedPackages = WheelInstaller.listInstalled(dir)
+                        logs.forEach { app.pythonRuntime.appendBuildMessage("[Packages] $it\n") }
+                        packageOp = PackageOperationState(lastLog = "requirements.txt обработан (${logs.size} строк)")
+                    }
+                }
             )
         }
 
@@ -205,6 +357,10 @@ fun KotoNavHost(
             val projectDir = project?.let { File(it.locationUri) }
             var treeRevision by remember(projectId) { mutableIntStateOf(0) }
             var errorMessage by remember(projectId) { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(projectId) {
+                if (projectId.isNotBlank()) lastActiveProjectId = projectId
+            }
 
             val files = remember(project?.locationUri, treeRevision) {
                 if (projectDir != null && projectDir.exists()) loadTreeRecursive(projectDir, projectDir)
@@ -218,11 +374,8 @@ fun KotoNavHost(
             val consoleEntries by app.pythonRuntime.console.collectAsState()
             val runState by app.pythonRuntime.state.collectAsState()
             val pendingPrompt by app.pythonRuntime.pendingPrompt.collectAsState()
-            var selectedBottomTab by remember(projectId) { mutableStateOf(BottomPanelTab.OUTPUT) }
-            var bottomPanelExpanded by remember(projectId) { mutableStateOf(false) }
-            var installedPackages by remember(projectId) { mutableStateOf<List<InstalledPackageRecord>>(emptyList()) }
-            var searchedPackage by remember(projectId) { mutableStateOf<PyPiPackageInfo?>(null) }
-            var packageOp by remember(projectId) { mutableStateOf(PackageOperationState()) }
+            var selectedBottomTab by remember(projectId) { mutableStateOf(BottomPanelTab.TERMINAL) }
+            var consoleSheetState by remember(projectId) { mutableStateOf(ConsoleSheetState.COLLAPSED) }
             var runConfig by remember(projectId) {
                 mutableStateOf(
                     RunConfiguration(
@@ -280,11 +433,9 @@ fun KotoNavHost(
                 }
             }
 
-            // Initial load: restore session tabs OR auto-open entry file (main.py / index.html / best source)
             LaunchedEffect(projectId, project?.locationUri) {
                 if (project == null || projectDir == null || sessionLoaded) return@LaunchedEffect
                 sessionLoaded = true
-                installedPackages = WheelInstaller.listInstalled(projectDir)
                 val restored = if (settings.restoreTabsOnLaunch) app.sessionStore.load(projectId) else ProjectSessionState()
                 val validSavedPaths = restored.openRelativePaths.filter {
                     runCatching {
@@ -322,15 +473,29 @@ fun KotoNavHost(
                 consoleEntries = consoleEntries,
                 pendingPrompt = pendingPrompt,
                 selectedBottomTab = selectedBottomTab,
-                bottomPanelExpanded = bottomPanelExpanded,
-                installedPackages = installedPackages,
-                searchedPackage = searchedPackage,
-                packageOp = packageOp,
+                consoleSheetState = consoleSheetState,
                 errorMessage = errorMessage,
                 onDismissError = { errorMessage = null },
                 onBack = {
                     persistSession()
                     navController.popBackStack()
+                },
+                onOpenSettings = {
+                    persistSession()
+                    navController.navigate(KotoRoutes.SETTINGS)
+                },
+                onOpenPackages = {
+                    persistSession()
+                    navController.navigate(KotoRoutes.packages(projectId))
+                },
+                onOpenPreview = {
+                    persistSession()
+                    navController.navigate(KotoRoutes.preview(projectId))
+                },
+                onCycleTheme = {
+                    val modes = AppThemeMode.entries
+                    val next = modes[(modes.indexOf(settings.themeMode) + 1) % modes.size]
+                    scope.launch { app.settingsRepository.update { it.copy(themeMode = next) } }
                 },
                 onSelectTab = {
                     activeTabId = it
@@ -340,6 +505,10 @@ fun KotoNavHost(
                     openTabs.removeAll { it.id == id }
                     if (activeTabId == id) activeTabId = openTabs.lastOrNull()?.id
                     persistSession()
+                },
+                onChangeTabLanguage = { tabId, lang ->
+                    val index = openTabs.indexOfFirst { it.id == tabId }
+                    if (index >= 0) openTabs[index] = openTabs[index].copy(language = lang)
                 },
                 onOpenFile = { node ->
                     if (!node.isDirectory) openRelativeFile(node.relativePath)
@@ -361,6 +530,7 @@ fun KotoNavHost(
                         is AppResult.Failure -> errorMessage = res.message
                     }
                 },
+                onRefreshTree = { treeRevision++ },
                 onRenameNode = { node, newName ->
                     val dir = projectDir ?: return@EditorWorkspaceScreen
                     when (val res = ProjectFileOps.rename(dir, node.relativePath, newName)) {
@@ -444,14 +614,13 @@ fun KotoNavHost(
                     val dir = projectDir ?: return@EditorWorkspaceScreen
                     val activeTab = openTabs.firstOrNull { it.id == activeTabId }
                     scope.launch {
-                        // Save dirty active file before running
-                        if (activeTab != null && activeTab.isDirty) {
+                        if (settings.saveBeforeRun && activeTab != null && activeTab.isDirty) {
                             app.projectManager.saveFileWithHistory(projectId, dir, activeTab.relativePath, activeTab.content)
                             val idx = openTabs.indexOfFirst { it.id == activeTab.id }
                             if (idx >= 0) openTabs[idx] = openTabs[idx].copy(savedContent = activeTab.content)
                         }
                         val targetEntry = when {
-                            activeTab != null && (activeTab.language.name == "PYTHON" || activeTab.language.name == "HTML") ->
+                            activeTab != null && (activeTab.language == CodeLanguage.PYTHON || activeTab.language == CodeLanguage.HTML) ->
                                 activeTab.relativePath
                             runConfig.entryRelativePath.isNotBlank() -> runConfig.entryRelativePath
                             activeTab != null -> activeTab.relativePath
@@ -463,17 +632,19 @@ fun KotoNavHost(
                         }
                         val cfg = runConfig.copy(entryRelativePath = targetEntry)
                         runConfig = cfg
-                        when (val dispatch = app.runManager.execute(dir, cfg)) {
+                        when (app.runManager.execute(dir, cfg)) {
                             is RunDispatchResult.StartedPython -> {
-                                selectedBottomTab = BottomPanelTab.PYTHON
-                                bottomPanelExpanded = true
+                                selectedBottomTab = BottomPanelTab.TERMINAL
+                                if (settings.terminalAutoOpenOnRun) {
+                                    consoleSheetState = ConsoleSheetState.PARTIAL
+                                }
                             }
                             is RunDispatchResult.OpenWebPreview -> {
                                 navController.navigate(KotoRoutes.preview(projectId))
                             }
                             is RunDispatchResult.MissingRuntime -> {
                                 selectedBottomTab = BottomPanelTab.BUILD
-                                bottomPanelExpanded = true
+                                consoleSheetState = ConsoleSheetState.PARTIAL
                             }
                         }
                     }
@@ -482,58 +653,9 @@ fun KotoNavHost(
                 onRestart = { app.pythonRuntime.restart() },
                 onUpdateRunConfig = { updated -> runConfig = updated },
                 onSelectBottomTab = { selectedBottomTab = it },
-                onToggleBottomPanel = { bottomPanelExpanded = !bottomPanelExpanded },
+                onSetConsoleSheetState = { consoleSheetState = it },
                 onSubmitInput = { line -> app.pythonRuntime.submitInput(line) },
-                onClearConsole = { app.pythonRuntime.clearConsole() },
-                onSearchPackage = { query ->
-                    scope.launch {
-                        packageOp = PackageOperationState(busy = true, packageName = query, stage = "Поиск в PyPI…", progressPercent = 30)
-                        when (val res = app.packageController.search(query)) {
-                            is AppResult.Success -> {
-                                searchedPackage = res.value
-                                packageOp = PackageOperationState()
-                            }
-                            is AppResult.Failure -> {
-                                searchedPackage = null
-                                packageOp = PackageOperationState(lastError = res.message)
-                            }
-                        }
-                    }
-                },
-                onInstallPackage = { pkgName, version ->
-                    val dir = projectDir ?: return@EditorWorkspaceScreen
-                    scope.launch {
-                        app.packageController.install(
-                            projectDir = dir,
-                            packageName = pkgName,
-                            version = version,
-                            onProgress = { state -> packageOp = state }
-                        )
-                        installedPackages = WheelInstaller.listInstalled(dir)
-                    }
-                },
-                onUninstallPackage = { pkgName ->
-                    val dir = projectDir ?: return@EditorWorkspaceScreen
-                    val removed = WheelInstaller.uninstall(dir, pkgName)
-                    installedPackages = WheelInstaller.listInstalled(dir)
-                    packageOp = if (removed) {
-                        PackageOperationState(lastLog = "Удалён пакет: $pkgName")
-                    } else {
-                        PackageOperationState(lastError = "Не удалось удалить $pkgName (возможно, встроен в APK)")
-                    }
-                },
-                onInstallRequirements = {
-                    val dir = projectDir ?: return@EditorWorkspaceScreen
-                    scope.launch {
-                        val reqFile = File(dir, "requirements.txt")
-                        val logs = app.packageController.installFromRequirements(dir, reqFile) { state ->
-                            packageOp = state
-                        }
-                        installedPackages = WheelInstaller.listInstalled(dir)
-                        logs.forEach { app.pythonRuntime.appendBuildMessage("[Packages] $it\n") }
-                        packageOp = PackageOperationState(lastLog = "requirements.txt обработан (${logs.size} строк)")
-                    }
-                }
+                onClearConsole = { app.pythonRuntime.clearConsole() }
             )
         }
 
@@ -544,6 +666,31 @@ fun KotoNavHost(
             WebPreviewScreen(projectDir = dir, onBack = { navController.popBackStack() })
         }
     }
+}
+
+private fun countProjectFiles(dir: File): Int {
+    var count = 0
+    dir.listFiles().orEmpty().forEach { file ->
+        if (file.name == ".koto-venv") return@forEach
+        if (file.isDirectory) count += countProjectFiles(file)
+        else count++
+    }
+    return count
+}
+
+private fun starterContentFor(language: CodeLanguage, fileName: String): String = when (language) {
+    CodeLanguage.PYTHON -> "# $fileName\nprint(\"Hello from Koto Studio!\")\n"
+    CodeLanguage.HTML -> "<!DOCTYPE html>\n<html lang=\"ru\">\n<head><meta charset=\"UTF-8\"><title>$fileName</title></head>\n<body>\n  <h1>Koto Studio</h1>\n</body>\n</html>\n"
+    CodeLanguage.JAVASCRIPT -> "// $fileName\nconsole.log(\"Hello from Koto Studio!\");\n"
+    CodeLanguage.TYPESCRIPT -> "// $fileName\nconst message: string = \"Hello from Koto Studio!\";\nconsole.log(message);\n"
+    CodeLanguage.KOTLIN -> "fun main() {\n    println(\"Hello from Koto Studio!\")\n}\n"
+    CodeLanguage.JAVA -> "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello from Koto Studio!\");\n    }\n}\n"
+    CodeLanguage.CPP -> "#include <iostream>\n\nint main() {\n    std::cout << \"Hello from Koto Studio!\" << std::endl;\n    return 0;\n}\n"
+    CodeLanguage.JSON -> "{\n  \"app\": \"Koto Studio\"\n}\n"
+    CodeLanguage.CSS -> "body {\n  margin: 0;\n  font-family: sans-serif;\n}\n"
+    CodeLanguage.MARKDOWN -> "# $fileName\n\n"
+    CodeLanguage.BASH -> "#!/usr/bin/env bash\necho \"Hello from Koto Studio!\"\n"
+    else -> ""
 }
 
 private fun loadTreeRecursive(dir: File, rootDir: File): List<FileNode> {

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.koto.studio.domain.model.DiagnosticItem
 import com.koto.studio.domain.model.DiagnosticSeverity
+import com.koto.studio.ui.theme.KotoPalette
 
 @Composable
 fun DiagnosticsBottomPanel(
@@ -51,9 +52,9 @@ fun DiagnosticsBottomPanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val color = when (item.severity) {
-                            DiagnosticSeverity.ERROR -> MaterialTheme.colorScheme.error
-                            DiagnosticSeverity.WARNING -> com.koto.studio.ui.theme.KotoPalette.WarningAmber
-                            DiagnosticSeverity.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+                            DiagnosticSeverity.ERROR -> KotoPalette.StopRed
+                            DiagnosticSeverity.WARNING -> KotoPalette.WarningAmber
+                            DiagnosticSeverity.INFO -> KotoPalette.CalmBlue
                         }
                         Text(text = item.severity.name, color = color, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                         Text(text = "${item.fileName}:${item.line}", fontSize = 11.sp, fontFamily = FontFamily.Monospace)

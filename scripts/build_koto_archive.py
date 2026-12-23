@@ -14,6 +14,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 from gen_android_infra import get_infra_files
 from gen_android_kotlin_core import get_kotlin_core_files
 from gen_android_kotlin_ui import get_kotlin_ui_and_test_files
+from gen_android_ui_editor_nav import get_ui_editor_and_nav_files
+from gen_android_ui_screens import get_ui_screen_files
+from gen_android_ui_theme_components import get_ui_theme_and_component_files
 from gen_android_v2_modules import get_v2_kotlin_files
 from gen_python_assets import get_python_runtime_assets
 from gen_textmate_assets import get_textmate_assets
@@ -38,6 +41,9 @@ def main() -> None:
     all_files.update(get_kotlin_core_files())
     all_files.update(get_kotlin_ui_and_test_files())
     all_files.update(get_v2_kotlin_files())
+    all_files.update(get_ui_theme_and_component_files())
+    all_files.update(get_ui_screen_files())
+    all_files.update(get_ui_editor_and_nav_files())
     all_files.update(get_python_runtime_assets())
     all_files.update(get_textmate_assets())
 

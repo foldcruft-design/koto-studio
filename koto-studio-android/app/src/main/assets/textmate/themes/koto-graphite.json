@@ -2,12 +2,13 @@
   "name": "koto-graphite",
   "type": "dark",
   "colors": {
-    "editor.background": "#0F1115",
-    "editor.foreground": "#EEF1F5",
-    "editorLineNumber.foreground": "#687385",
-    "editor.lineHighlightBackground": "#171B22",
-    "editorCursor.foreground": "#EEF1F5",
-    "editor.selectionBackground": "#2C3648"
+    "editor.background": "#111318",
+    "editor.foreground": "#E6EDF3",
+    "editorLineNumber.foreground": "#5E6B7D",
+    "editor.lineHighlightBackground": "#191D24",
+    "editorCursor.foreground": "#79B8FF",
+    "editor.selectionBackground": "#263B57",
+    "editorIndentGuide.background": "#2A313C"
   },
   "tokenColors": [
     {
@@ -17,7 +18,7 @@
         "comment.block"
       ],
       "settings": {
-        "foreground": "#6C7686",
+        "foreground": "#6E7B8C",
         "fontStyle": "italic"
       }
     },
@@ -29,7 +30,7 @@
         "storage.modifier"
       ],
       "settings": {
-        "foreground": "#9EC5F8"
+        "foreground": "#79B8FF"
       }
     },
     {
@@ -41,7 +42,7 @@
         "string.quoted.triple"
       ],
       "settings": {
-        "foreground": "#9DD6A8"
+        "foreground": "#9ED6A3"
       }
     },
     {
@@ -51,7 +52,7 @@
         "constant.character.escape"
       ],
       "settings": {
-        "foreground": "#E5B567"
+        "foreground": "#E6B87A"
       }
     },
     {
@@ -60,7 +61,7 @@
         "support.function"
       ],
       "settings": {
-        "foreground": "#DCE3EE"
+        "foreground": "#A5D6FF"
       }
     },
     {
@@ -70,7 +71,7 @@
         "entity.name.class"
       ],
       "settings": {
-        "foreground": "#B6C4D9"
+        "foreground": "#7CC4FA"
       }
     },
     {
@@ -78,7 +79,7 @@
         "entity.name.tag"
       ],
       "settings": {
-        "foreground": "#EF8A91"
+        "foreground": "#F28B82"
       }
     },
     {
@@ -86,7 +87,7 @@
         "entity.other.attribute-name"
       ],
       "settings": {
-        "foreground": "#D8C29D"
+        "foreground": "#E6C07B"
       }
     },
     {
@@ -94,7 +95,16 @@
         "punctuation"
       ],
       "settings": {
-        "foreground": "#8B96A8"
+        "foreground": "#8B949E"
+      }
+    },
+    {
+      "scope": [
+        "invalid",
+        "invalid.illegal"
+      ],
+      "settings": {
+        "foreground": "#F85149"
       }
     }
   ]

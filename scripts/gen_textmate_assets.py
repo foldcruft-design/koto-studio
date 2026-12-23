@@ -146,7 +146,7 @@ def _std_code_patterns(
     return patterns
 
 
-def _theme(name, is_dark, bg, fg, comment, keyword, string, number, func, typ, tag, attr, punct):
+def _theme(name, is_dark, bg, fg, line_hl, line_num, cursor, sel, comment, keyword, string, number, func, typ, tag, attr, punct):
     return json.dumps(
         {
             "name": name,
@@ -154,10 +154,11 @@ def _theme(name, is_dark, bg, fg, comment, keyword, string, number, func, typ, t
             "colors": {
                 "editor.background": bg,
                 "editor.foreground": fg,
-                "editorLineNumber.foreground": "#687385" if is_dark else "#7B8596",
-                "editor.lineHighlightBackground": "#171B22" if is_dark else "#EEF2F7",
-                "editorCursor.foreground": fg,
-                "editor.selectionBackground": "#2C3648" if is_dark else "#D6DFEC",
+                "editorLineNumber.foreground": line_num,
+                "editor.lineHighlightBackground": line_hl,
+                "editorCursor.foreground": cursor,
+                "editor.selectionBackground": sel,
+                "editorIndentGuide.background": "#2A313C" if is_dark else "#DCE2EA",
             },
             "tokenColors": [
                 {"scope": ["comment", "comment.line", "comment.block"], "settings": {"foreground": comment, "fontStyle": "italic"}},
@@ -169,6 +170,7 @@ def _theme(name, is_dark, bg, fg, comment, keyword, string, number, func, typ, t
                 {"scope": ["entity.name.tag"], "settings": {"foreground": tag}},
                 {"scope": ["entity.other.attribute-name"], "settings": {"foreground": attr}},
                 {"scope": ["punctuation"], "settings": {"foreground": punct}},
+                {"scope": ["invalid", "invalid.illegal"], "settings": {"foreground": "#F85149" if is_dark else "#CF222E"}},
             ],
         },
         indent=2,
@@ -292,19 +294,24 @@ def get_textmate_assets():
         f"{base}/configs/python.json": _python_config(),
         f"{base}/configs/markup.json": _markup_config(),
         f"{base}/themes/koto-graphite.json": _theme(
-            "koto-graphite", True, "#0F1115", "#EEF1F5",
-            "#6C7686", "#9EC5F8", "#9DD6A8", "#E5B567",
-            "#DCE3EE", "#B6C4D9", "#EF8A91", "#D8C29D", "#8B96A8"
+            "koto-graphite", True, "#111318", "#E6EDF3", "#191D24", "#5E6B7D", "#79B8FF", "#263B57",
+            "#6E7B8C", "#79B8FF", "#9ED6A3", "#E6B87A",
+            "#A5D6FF", "#7CC4FA", "#F28B82", "#E6C07B", "#8B949E"
         ),
-        f"{base}/themes/nord-silver.json": _theme(
-            "nord-silver", True, "#0B0E13", "#E5E9F0",
-            "#637185", "#88C0D0", "#A3BE8C", "#EBCB8B",
-            "#D8DEE9", "#81A1C1", "#BF616A", "#D08770", "#7B889B"
+        f"{base}/themes/koto-amoled.json": _theme(
+            "koto-amoled", True, "#000000", "#F1F1F1", "#101114", "#5A616C", "#79B8FF", "#1E314A",
+            "#6D7684", "#79B8FF", "#9ED6A3", "#E6B87A",
+            "#A5D6FF", "#7CC4FA", "#F28B82", "#E6C07B", "#8B949E"
         ),
-        f"{base}/themes/koto-light.json": _theme(
-            "koto-light", False, "#FFFFFF", "#111316",
-            "#6D7787", "#1D4E89", "#216E39", "#9A5B00",
-            "#1F2937", "#374151", "#B42318", "#7A4B00", "#5B6472"
+        f"{base}/themes/nord.json": _theme(
+            "nord", True, "#2E3440", "#ECEFF4", "#3B4252", "#616E88", "#88C0D0", "#434C5E",
+            "#7B88A1", "#81A1C1", "#A3BE8C", "#EBCB8B",
+            "#88C0D0", "#8FBCBB", "#BF616A", "#D08770", "#9AA5B8"
+        ),
+        f"{base}/themes/koto-silver.json": _theme(
+            "koto-silver", False, "#F8FAFC", "#1F2328", "#EEF2F7", "#6E7781", "#0969DA", "#CFE1FF",
+            "#6E7781", "#0550AE", "#116329", "#953800",
+            "#0969DA", "#1B7C83", "#B42318", "#953800", "#57606A"
         ),
         f"{base}/grammars/python.tmLanguage.json": _grammar(
             "source.python",

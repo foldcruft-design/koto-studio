@@ -33,6 +33,16 @@ class SettingsDataStore(private val context: Context) {
         val HIGHLIGHT_LINE = booleanPreferencesKey("highlight_current_line")
         val AUTO_CLOSE_PAIRS = booleanPreferencesKey("auto_close_pairs")
         val RESTORE_TABS = booleanPreferencesKey("restore_tabs")
+        val INDENT_GUIDES = booleanPreferencesKey("show_indent_guides")
+        val SHOW_KB_BAR = booleanPreferencesKey("show_keyboard_toolbar")
+        val KB_SYMBOLS = stringPreferencesKey("keyboard_symbols_order")
+        val TERM_FONT = intPreferencesKey("terminal_font_size_sp")
+        val TERM_AUTO_OPEN = booleanPreferencesKey("terminal_auto_open_on_run")
+        val AUTO_COLLAPSE_IME = booleanPreferencesKey("auto_collapse_console_on_ime")
+        val AUTO_CLOSE_DRAWER = booleanPreferencesKey("auto_close_drawer_on_select")
+        val SAVE_BEFORE_RUN = booleanPreferencesKey("save_before_run")
+        val HIGH_REFRESH = booleanPreferencesKey("high_refresh_rate_mode")
+        val LARGE_THRESHOLD_KB = intPreferencesKey("large_file_threshold_kb")
     }
 
     val settingsFlow: Flow<StudioSettings> = context.kotoSettingsDataStore.data.map { prefs ->
@@ -51,7 +61,18 @@ class SettingsDataStore(private val context: Context) {
             showLineNumbers = prefs[Keys.LINE_NUMBERS] ?: true,
             highlightCurrentLine = prefs[Keys.HIGHLIGHT_LINE] ?: true,
             autoClosePairs = prefs[Keys.AUTO_CLOSE_PAIRS] ?: true,
-            restoreTabsOnLaunch = prefs[Keys.RESTORE_TABS] ?: true
+            restoreTabsOnLaunch = prefs[Keys.RESTORE_TABS] ?: true,
+            showIndentGuides = prefs[Keys.INDENT_GUIDES] ?: true,
+            showKeyboardToolbar = prefs[Keys.SHOW_KB_BAR] ?: true,
+            keyboardSymbolsOrder = prefs[Keys.KB_SYMBOLS]?.takeIf { it.isNotBlank() }
+                ?: StudioSettings.DEFAULT_KEYBOARD_SYMBOLS,
+            terminalFontSizeSp = (prefs[Keys.TERM_FONT] ?: 12).coerceIn(9, 20),
+            terminalAutoOpenOnRun = prefs[Keys.TERM_AUTO_OPEN] ?: true,
+            autoCollapseConsoleOnIme = prefs[Keys.AUTO_COLLAPSE_IME] ?: true,
+            autoCloseDrawerOnSelect = prefs[Keys.AUTO_CLOSE_DRAWER] ?: true,
+            saveBeforeRun = prefs[Keys.SAVE_BEFORE_RUN] ?: true,
+            highRefreshRateMode = prefs[Keys.HIGH_REFRESH] ?: true,
+            largeFileThresholdKb = (prefs[Keys.LARGE_THRESHOLD_KB] ?: 512).coerceIn(128, 4096)
         )
     }
 
@@ -69,6 +90,16 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.HIGHLIGHT_LINE] = settings.highlightCurrentLine
             prefs[Keys.AUTO_CLOSE_PAIRS] = settings.autoClosePairs
             prefs[Keys.RESTORE_TABS] = settings.restoreTabsOnLaunch
+            prefs[Keys.INDENT_GUIDES] = settings.showIndentGuides
+            prefs[Keys.SHOW_KB_BAR] = settings.showKeyboardToolbar
+            prefs[Keys.KB_SYMBOLS] = settings.keyboardSymbolsOrder
+            prefs[Keys.TERM_FONT] = settings.terminalFontSizeSp.coerceIn(9, 20)
+            prefs[Keys.TERM_AUTO_OPEN] = settings.terminalAutoOpenOnRun
+            prefs[Keys.AUTO_COLLAPSE_IME] = settings.autoCollapseConsoleOnIme
+            prefs[Keys.AUTO_CLOSE_DRAWER] = settings.autoCloseDrawerOnSelect
+            prefs[Keys.SAVE_BEFORE_RUN] = settings.saveBeforeRun
+            prefs[Keys.HIGH_REFRESH] = settings.highRefreshRateMode
+            prefs[Keys.LARGE_THRESHOLD_KB] = settings.largeFileThresholdKb.coerceIn(128, 4096)
         }
     }
 }

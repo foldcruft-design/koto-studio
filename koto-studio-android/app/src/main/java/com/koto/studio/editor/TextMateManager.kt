@@ -28,8 +28,9 @@ object TextMateManager {
             FileProviderRegistry.getInstance().addFileProvider(AssetsFileResolver(appAssets))
             val themeRegistry = ThemeRegistry.getInstance()
             loadThemeAsset(themeRegistry, "koto-graphite", true)
-            loadThemeAsset(themeRegistry, "nord-silver", true)
-            loadThemeAsset(themeRegistry, "koto-light", false)
+            loadThemeAsset(themeRegistry, "koto-amoled", true)
+            loadThemeAsset(themeRegistry, "nord", true)
+            loadThemeAsset(themeRegistry, "koto-silver", false)
             themeRegistry.setTheme("koto-graphite")
             GrammarRegistry.getInstance().loadGrammars("textmate/languages.json")
             initialized = true
@@ -50,10 +51,11 @@ object TextMateManager {
     }
 
     fun selectTheme(themeMode: AppThemeMode, colorScheme: SyntaxColorScheme): String {
-        val target = when {
-            themeMode == AppThemeMode.LIGHT -> "koto-light"
-            colorScheme == SyntaxColorScheme.NORD_SILVER -> "nord-silver"
-            else -> "koto-graphite"
+        val target = when (themeMode) {
+            AppThemeMode.LIGHT -> "koto-silver"
+            AppThemeMode.AMOLED -> "koto-amoled"
+            AppThemeMode.NORD -> "nord"
+            AppThemeMode.DARK -> if (colorScheme == SyntaxColorScheme.NORD_SILVER) "nord" else "koto-graphite"
         }
         runCatching { ThemeRegistry.getInstance().setTheme(target) }
         return target

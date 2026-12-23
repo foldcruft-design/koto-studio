@@ -31,7 +31,7 @@ fun CreateProjectDialog(
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf(ProjectTemplateType.WEB) }
+    var selected by remember { mutableStateOf(ProjectTemplateType.PYTHON) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -52,12 +52,18 @@ fun CreateProjectDialog(
                                 .fillMaxWidth()
                                 .clickable { selected = template }
                                 .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             RadioButton(selected = selected == template, onClick = { selected = template })
-                            Column {
+                            LanguageBadge(spec = badgeForProjectLabel(template.primaryLanguage), size = 22.dp)
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(template.title, style = MaterialTheme.typography.titleMedium)
-                                Text(template.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    template.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -68,9 +74,7 @@ fun CreateProjectDialog(
             TextButton(
                 enabled = name.isNotBlank(),
                 onClick = { onCreate(name.trim(), selected) }
-            ) {
-                Text("Создать")
-            }
+            ) { Text("Создать") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Отмена") }

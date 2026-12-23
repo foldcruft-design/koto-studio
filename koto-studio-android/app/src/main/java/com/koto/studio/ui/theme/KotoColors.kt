@@ -5,76 +5,104 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 object KotoPalette {
-    // Graphite Dark
-    val GraphiteBg = Color(0xFF0C0E11)
-    val GraphiteSurface = Color(0xFF14171C)
-    val GraphiteElevated = Color(0xFF1B1F26)
-    val GraphiteText = Color(0xFFEEF1F5)
-    val GraphiteMuted = Color(0xFF9AA4B2)
-    val SilverAccent = Color(0xFFD8DEE8)
-    val GraphiteOutline = Color(0x22E2E8F0)
+    // Koto Graphite (default)
+    val GraphiteBg = Color(0xFF111318)
+    val GraphitePanel = Color(0xFF191D24)
+    val GraphiteElevated = Color(0xFF21262F)
+    val GraphiteText = Color(0xFFE6EDF3)
+    val GraphiteMuted = Color(0xFF8B949E)
+    val GraphiteOutline = Color(0xFF2D333B)
+    val CalmBlue = Color(0xFF79B8FF)
 
-    // AMOLED Black
+    // Koto AMOLED
     val AmoledBg = Color(0xFF000000)
-    val AmoledSurface = Color(0xFF08090B)
-    val AmoledElevated = Color(0xFF111317)
+    val AmoledPanel = Color(0xFF101114)
+    val AmoledElevated = Color(0xFF181B20)
+    val AmoledText = Color(0xFFF1F1F1)
+    val AmoledOutline = Color(0xFF262A32)
 
-    // Clean Light
-    val LightBg = Color(0xFFF4F6F8)
-    val LightSurface = Color(0xFFFFFFFF)
-    val LightElevated = Color(0xFFEBEFF3)
-    val LightText = Color(0xFF111316)
-    val LightMuted = Color(0xFF525C6B)
-    val LightAccent = Color(0xFF222730)
-    val LightOutline = Color(0x220F172A)
+    // Koto Silver (Light)
+    val SilverBg = Color(0xFFF6F8FA)
+    val SilverPanel = Color(0xFFFFFFFF)
+    val SilverElevated = Color(0xFFEAEEF2)
+    val SilverText = Color(0xFF1F2328)
+    val SilverMuted = Color(0xFF57606A)
+    val SilverAccent = Color(0xFF0969DA)
+    val SilverOutline = Color(0xFFD0D7DE)
 
-    // Semantic
-    val ErrorRed = Color(0xFFEF6B73)
-    val WarningAmber = Color(0xFFE5B567)
-    val SuccessGreen = Color(0xFF79C998)
+    // Nord
+    val NordBg = Color(0xFF2E3440)
+    val NordPanel = Color(0xFF3B4252)
+    val NordElevated = Color(0xFF434C5E)
+    val NordText = Color(0xFFECEFF4)
+    val NordMuted = Color(0xFFA3B1C6)
+    val NordAccent = Color(0xFF88C0D0)
+    val NordOutline = Color(0xFF4C566A)
+
+    // Semantic (no purple primary accents)
+    val RunGreen = Color(0xFF3FB950)
+    val StopRed = Color(0xFFF85149)
+    val WarningAmber = Color(0xFFD29922)
+    val SuccessGreen = RunGreen
+    val ErrorRed = StopRed
 }
 
 val KotoDarkColors = darkColorScheme(
-    primary = KotoPalette.SilverAccent,
-    onPrimary = KotoPalette.GraphiteBg,
-    secondary = Color(0xFF9AA4B2),
+    primary = KotoPalette.CalmBlue,
+    onPrimary = Color(0xFF0B1220),
+    secondary = KotoPalette.GraphiteMuted,
     onSecondary = KotoPalette.GraphiteBg,
     background = KotoPalette.GraphiteBg,
     onBackground = KotoPalette.GraphiteText,
-    surface = KotoPalette.GraphiteSurface,
+    surface = KotoPalette.GraphitePanel,
     onSurface = KotoPalette.GraphiteText,
     surfaceVariant = KotoPalette.GraphiteElevated,
     onSurfaceVariant = KotoPalette.GraphiteMuted,
     outline = KotoPalette.GraphiteOutline,
-    error = KotoPalette.ErrorRed
+    error = KotoPalette.StopRed
 )
 
 val KotoAmoledColors = darkColorScheme(
-    primary = Color(0xFFE4E9F0),
-    onPrimary = KotoPalette.AmoledBg,
-    secondary = Color(0xFF9AA4B2),
-    onSecondary = KotoPalette.AmoledBg,
+    primary = KotoPalette.CalmBlue,
+    onPrimary = Color(0xFF000000),
+    secondary = KotoPalette.GraphiteMuted,
+    onSecondary = Color(0xFF000000),
     background = KotoPalette.AmoledBg,
-    onBackground = Color(0xFFF2F5F8),
-    surface = KotoPalette.AmoledSurface,
-    onSurface = Color(0xFFF2F5F8),
+    onBackground = KotoPalette.AmoledText,
+    surface = KotoPalette.AmoledPanel,
+    onSurface = KotoPalette.AmoledText,
     surfaceVariant = KotoPalette.AmoledElevated,
     onSurfaceVariant = KotoPalette.GraphiteMuted,
-    outline = KotoPalette.GraphiteOutline,
-    error = KotoPalette.ErrorRed
+    outline = KotoPalette.AmoledOutline,
+    error = KotoPalette.StopRed
 )
 
 val KotoLightColors = lightColorScheme(
-    primary = KotoPalette.LightAccent,
-    onPrimary = Color(0xFFF4F6F8),
-    secondary = KotoPalette.LightMuted,
+    primary = KotoPalette.SilverAccent,
+    onPrimary = Color.White,
+    secondary = KotoPalette.SilverMuted,
     onSecondary = Color.White,
-    background = KotoPalette.LightBg,
-    onBackground = KotoPalette.LightText,
-    surface = KotoPalette.LightSurface,
-    onSurface = KotoPalette.LightText,
-    surfaceVariant = KotoPalette.LightElevated,
-    onSurfaceVariant = KotoPalette.LightMuted,
-    outline = KotoPalette.LightOutline,
-    error = Color(0xFFC22E35)
+    background = KotoPalette.SilverBg,
+    onBackground = KotoPalette.SilverText,
+    surface = KotoPalette.SilverPanel,
+    onSurface = KotoPalette.SilverText,
+    surfaceVariant = KotoPalette.SilverElevated,
+    onSurfaceVariant = KotoPalette.SilverMuted,
+    outline = KotoPalette.SilverOutline,
+    error = Color(0xFFCF222E)
+)
+
+val KotoNordColors = darkColorScheme(
+    primary = KotoPalette.NordAccent,
+    onPrimary = Color(0xFF1E242E),
+    secondary = KotoPalette.NordMuted,
+    onSecondary = KotoPalette.NordBg,
+    background = KotoPalette.NordBg,
+    onBackground = KotoPalette.NordText,
+    surface = KotoPalette.NordPanel,
+    onSurface = KotoPalette.NordText,
+    surfaceVariant = KotoPalette.NordElevated,
+    onSurfaceVariant = KotoPalette.NordMuted,
+    outline = KotoPalette.NordOutline,
+    error = Color(0xFFBF616A)
 )

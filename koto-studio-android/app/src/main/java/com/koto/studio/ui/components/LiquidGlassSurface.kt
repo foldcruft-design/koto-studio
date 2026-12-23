@@ -12,13 +12,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
- * Subtle translucent liquid glass surface strictly for navigation bars, menus, and toolbars.
- * The code editor viewport stays flat and high-contrast for comfortable reading.
+ * Subtle translucent chrome surface strictly for toolbars, menus, and floating bars.
+ * Never placed on top of the code editor viewport.
  */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(14.dp),
+    shape: Shape = RoundedCornerShape(10.dp),
     content: @Composable () -> Unit
 ) {
     val surface = MaterialTheme.colorScheme.surface
@@ -28,7 +28,7 @@ fun LiquidGlassSurface(
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(surface.copy(alpha = 0.88f), surface.copy(alpha = 0.76f))
+                    colors = listOf(surface.copy(alpha = 0.94f), surface.copy(alpha = 0.88f))
                 )
             )
             .border(1.dp, outline, shape)

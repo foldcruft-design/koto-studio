@@ -972,8 +972,9 @@ object TextMateManager {
             FileProviderRegistry.getInstance().addFileProvider(AssetsFileResolver(appAssets))
             val themeRegistry = ThemeRegistry.getInstance()
             loadThemeAsset(themeRegistry, "koto-graphite", true)
-            loadThemeAsset(themeRegistry, "nord-silver", true)
-            loadThemeAsset(themeRegistry, "koto-light", false)
+            loadThemeAsset(themeRegistry, "koto-amoled", true)
+            loadThemeAsset(themeRegistry, "nord", true)
+            loadThemeAsset(themeRegistry, "koto-silver", false)
             themeRegistry.setTheme("koto-graphite")
             GrammarRegistry.getInstance().loadGrammars("textmate/languages.json")
             initialized = true
@@ -994,10 +995,11 @@ object TextMateManager {
     }
 
     fun selectTheme(themeMode: AppThemeMode, colorScheme: SyntaxColorScheme): String {
-        val target = when {
-            themeMode == AppThemeMode.LIGHT -> "koto-light"
-            colorScheme == SyntaxColorScheme.NORD_SILVER -> "nord-silver"
-            else -> "koto-graphite"
+        val target = when (themeMode) {
+            AppThemeMode.LIGHT -> "koto-silver"
+            AppThemeMode.AMOLED -> "koto-amoled"
+            AppThemeMode.NORD -> "nord"
+            AppThemeMode.DARK -> if (colorScheme == SyntaxColorScheme.NORD_SILVER) "nord" else "koto-graphite"
         }
         runCatching { ThemeRegistry.getInstance().setTheme(target) }
         return target
@@ -1114,47 +1116,55 @@ class ProjectSessionStore(context: Context) {
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -1165,198 +1175,273 @@ import com.koto.studio.domain.model.ConsoleEntry
 import com.koto.studio.domain.model.ConsoleStreamType
 import com.koto.studio.domain.model.DiagnosticItem
 import com.koto.studio.domain.model.DiagnosticSeverity
-import com.koto.studio.domain.model.InstalledPackageRecord
-import com.koto.studio.domain.model.PackageCompatibility
-import com.koto.studio.domain.model.PackageOperationState
-import com.koto.studio.domain.model.PyPiPackageInfo
 import com.koto.studio.domain.model.RunState
 import com.koto.studio.ui.theme.KotoPalette
 
 enum class BottomPanelTab(val label: String) {
-    OUTPUT("Output"),
-    PYTHON("Python Console"),
-    PROBLEMS("Problems"),
-    BUILD("Build"),
-    PACKAGES("Packages")
+    TERMINAL("Терминал"),
+    OUTPUT("Вывод"),
+    PROBLEMS("Ошибки"),
+    BUILD("Сборка")
+}
+
+enum class ConsoleSheetState {
+    COLLAPSED,
+    PARTIAL,
+    EXPANDED
 }
 
 @Composable
 fun IdeBottomPanel(
     selectedTab: BottomPanelTab,
-    expanded: Boolean,
+    sheetState: ConsoleSheetState,
     consoleEntries: List<ConsoleEntry>,
     runState: RunState,
     pendingPrompt: String?,
     diagnostics: List<DiagnosticItem>,
-    runtimeStatusLine: String,
-    installedPackages: List<InstalledPackageRecord>,
-    searchedPackage: PyPiPackageInfo?,
-    packageOp: PackageOperationState,
+    terminalFontSizeSp: Int = 12,
     onSelectTab: (BottomPanelTab) -> Unit,
-    onToggleExpanded: () -> Unit,
+    onSetSheetState: (ConsoleSheetState) -> Unit,
+    onInputFocusChanged: (Boolean) -> Unit = {},
     onSubmitInput: (String) -> Unit,
     onStopRun: () -> Unit,
     onRestartRun: () -> Unit,
     onClearConsole: () -> Unit,
     onDiagnosticClick: (DiagnosticItem) -> Unit,
-    onSearchPackage: (String) -> Unit,
-    onInstallPackage: (String, String?) -> Unit,
-    onUninstallPackage: (String) -> Unit,
-    onInstallRequirements: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
+    val density = LocalDensity.current
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.toFloat()
+    val partialHeightPx = with(density) { (screenHeightDp * 0.28f).coerceIn(150f, 250f).dp.toPx() }
+    val expandedHeightPx = with(density) { (screenHeightDp * 0.56f).coerceIn(280f, 520f).dp.toPx() }
+    val minHeightPx = with(density) { 100.dp.toPx() }
+    var customHeightPx by remember { mutableFloatStateOf(0f) }
+
+    val targetBodyHeightDp = when (sheetState) {
+        ConsoleSheetState.COLLAPSED -> 0.dp
+        ConsoleSheetState.PARTIAL -> {
+            val px = if (customHeightPx > 0f) customHeightPx.coerceIn(minHeightPx, expandedHeightPx) else partialHeightPx
+            with(density) { px.toDp() }
+        }
+        ConsoleSheetState.EXPANDED -> {
+            val px = if (customHeightPx > 0f) customHeightPx.coerceIn(minHeightPx, expandedHeightPx) else expandedHeightPx
+            with(density) { px.toDp() }
+        }
+    }
+
+    LaunchedEffect(sheetState) {
+        customHeightPx = 0f
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
     ) {
-        // Tab bar header
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+
+        // Drag handle bar (visible & active whenever user wants to resize panel)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(14.dp)
+                .pointerInput(sheetState) {
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            customHeightPx = when (sheetState) {
+                                ConsoleSheetState.COLLAPSED -> 0f
+                                ConsoleSheetState.PARTIAL -> partialHeightPx
+                                ConsoleSheetState.EXPANDED -> expandedHeightPx
+                            }
+                        },
+                        onDragEnd = {
+                            val h = customHeightPx
+                            when {
+                                h < minHeightPx * 0.85f -> onSetSheetState(ConsoleSheetState.COLLAPSED)
+                                h > (partialHeightPx + expandedHeightPx) / 2f -> onSetSheetState(ConsoleSheetState.EXPANDED)
+                                else -> onSetSheetState(ConsoleSheetState.PARTIAL)
+                            }
+                            customHeightPx = 0f
+                        },
+                        onDragCancel = {
+                            customHeightPx = 0f
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            val next = (customHeightPx - dragAmount).coerceIn(0f, expandedHeightPx)
+                            customHeightPx = next
+                            if (sheetState == ConsoleSheetState.COLLAPSED && next > 36f) {
+                                onSetSheetState(ConsoleSheetState.PARTIAL)
+                            }
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(38.dp)
+                    .height(3.5.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
+            )
+        }
+
+        // Compact tab bar header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BottomPanelTab.entries.forEach { tab ->
-                val active = tab == selectedTab && expanded
-                val badge = when (tab) {
-                    BottomPanelTab.PROBLEMS -> if (diagnostics.isNotEmpty()) " (${diagnostics.size})" else ""
-                    BottomPanelTab.PACKAGES -> " (${installedPackages.size})"
-                    else -> ""
-                }
-                Text(
-                    text = tab.label + badge,
-                    fontSize = 12.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clickable {
-                            if (selectedTab == tab) onToggleExpanded()
-                            else {
-                                onSelectTab(tab)
-                                if (!expanded) onToggleExpanded()
-                            }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onToggleExpanded) {
-                Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                    contentDescription = "Свернуть/развернуть панель"
-                )
-            }
-        }
-
-        if (expanded) {
-            when (selectedTab) {
-                BottomPanelTab.OUTPUT, BottomPanelTab.PYTHON, BottomPanelTab.BUILD -> {
-                    val filtered = when (selectedTab) {
-                        BottomPanelTab.BUILD -> consoleEntries.filter {
-                            it.stream == ConsoleStreamType.BUILD || it.stream == ConsoleStreamType.SYSTEM
-                        }
-                        else -> consoleEntries
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                BottomPanelTab.entries.forEach { tab ->
+                    val active = tab == selectedTab && sheetState != ConsoleSheetState.COLLAPSED
+                    val badge = when (tab) {
+                        BottomPanelTab.PROBLEMS -> if (diagnostics.isNotEmpty()) " ${diagnostics.size}" else ""
+                        else -> ""
                     }
-                    ConsoleBody(
-                        entries = filtered,
-                        runState = runState,
-                        pendingPrompt = pendingPrompt,
-                        showInput = selectedTab == BottomPanelTab.PYTHON || runState == RunState.WAITING_FOR_INPUT,
-                        onCopyAll = {
-                            clipboard.setText(AnnotatedString(filtered.joinToString("") { it.text }))
-                        },
-                        onClear = onClearConsole,
-                        onStop = onStopRun,
-                        onRestart = onRestartRun,
-                        onSubmitInput = onSubmitInput
-                    )
-                }
-                BottomPanelTab.PROBLEMS -> {
-                    if (diagnostics.isEmpty()) {
-                        Text(
-                            text = "Проблем не обнаружено.",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 96.dp, max = 190.dp)
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            items(diagnostics, key = { it.id }) { item ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onDiagnosticClick(item) }
-                                        .padding(vertical = 5.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    val c = when (item.severity) {
-                                        DiagnosticSeverity.ERROR -> MaterialTheme.colorScheme.error
-                                        DiagnosticSeverity.WARNING -> KotoPalette.WarningAmber
-                                        DiagnosticSeverity.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+                    val dotColor = when {
+                        tab == BottomPanelTab.PROBLEMS && diagnostics.any { it.severity == DiagnosticSeverity.ERROR } ->
+                            KotoPalette.StopRed
+                        tab == BottomPanelTab.TERMINAL && (runState == RunState.RUNNING || runState == RunState.WAITING_FOR_INPUT) ->
+                            KotoPalette.RunGreen
+                        else -> null
+                    }
+                    Column(
+                        modifier = Modifier
+                            .clickable {
+                                if (selectedTab == tab && sheetState != ConsoleSheetState.COLLAPSED) {
+                                    onSetSheetState(ConsoleSheetState.COLLAPSED)
+                                } else {
+                                    onSelectTab(tab)
+                                    if (sheetState == ConsoleSheetState.COLLAPSED) {
+                                        onSetSheetState(ConsoleSheetState.PARTIAL)
                                     }
-                                    Text(item.severity.name, color = c, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                                    Text("${item.fileName}:${item.line}", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                                    Text(item.message, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (dotColor != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(dotColor)
+                                )
+                            }
+                            Text(
+                                text = tab.label + badge,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (active) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (active) {
+                            Spacer(Modifier.height(3.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height(2.dp)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
                         }
                     }
                 }
-                BottomPanelTab.PACKAGES -> {
-                    PackagesBody(
-                        installed = installedPackages,
-                        searched = searchedPackage,
-                        op = packageOp,
-                        onSearch = onSearchPackage,
-                        onInstall = onInstallPackage,
-                        onUninstall = onUninstallPackage,
-                        onInstallRequirements = onInstallRequirements
+            }
+
+            if (sheetState != ConsoleSheetState.COLLAPSED) {
+                IconButton(
+                    onClick = {
+                        onSetSheetState(
+                            if (sheetState == ConsoleSheetState.EXPANDED) ConsoleSheetState.PARTIAL
+                            else ConsoleSheetState.EXPANDED
+                        )
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = if (sheetState == ConsoleSheetState.EXPANDED) Icons.Default.CloseFullscreen
+                        else Icons.Default.OpenInFull,
+                        contentDescription = "Размер панели",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+            IconButton(
+                onClick = {
+                    onSetSheetState(
+                        if (sheetState == ConsoleSheetState.COLLAPSED) ConsoleSheetState.PARTIAL
+                        else ConsoleSheetState.COLLAPSED
+                    )
+                },
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = if (sheetState == ConsoleSheetState.COLLAPSED) Icons.Default.ExpandLess
+                    else Icons.Default.ExpandMore,
+                    contentDescription = "Свернуть/развернуть панель",
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
-        // Compact status bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = runtimeStatusLine,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = when (runState) {
-                    RunState.RUNNING -> "Выполняется"
-                    RunState.WAITING_FOR_INPUT -> "Ожидание input()"
-                    RunState.STOPPING -> "Остановка…"
-                    RunState.FAILED -> "Ошибка"
-                    RunState.FINISHED -> "Завершено"
-                    else -> "Готово"
-                },
-                fontSize = 11.sp,
-                color = when (runState) {
-                    RunState.WAITING_FOR_INPUT -> KotoPalette.WarningAmber
-                    RunState.FAILED -> MaterialTheme.colorScheme.error
-                    RunState.FINISHED -> KotoPalette.SuccessGreen
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+        // Body content (shown in PARTIAL or EXPANDED state)
+        if (sheetState != ConsoleSheetState.COLLAPSED) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(targetBodyHeightDp)
+            ) {
+                when (selectedTab) {
+                    BottomPanelTab.TERMINAL, BottomPanelTab.OUTPUT, BottomPanelTab.BUILD -> {
+                        val filtered = when (selectedTab) {
+                            BottomPanelTab.BUILD -> consoleEntries.filter {
+                                it.stream == ConsoleStreamType.BUILD || it.stream == ConsoleStreamType.SYSTEM
+                            }
+                            BottomPanelTab.OUTPUT -> consoleEntries.filter {
+                                it.stream != ConsoleStreamType.BUILD
+                            }
+                            else -> consoleEntries
+                        }
+                        ConsoleBody(
+                            entries = filtered,
+                            runState = runState,
+                            pendingPrompt = pendingPrompt,
+                            showInput = selectedTab == BottomPanelTab.TERMINAL || runState == RunState.WAITING_FOR_INPUT,
+                            fontSizeSp = terminalFontSizeSp,
+                            onInputFocusChanged = onInputFocusChanged,
+                            onCopyAll = {
+                                clipboard.setText(AnnotatedString(filtered.joinToString("") { it.text }))
+                            },
+                            onClear = onClearConsole,
+                            onStop = onStopRun,
+                            onRestart = onRestartRun,
+                            onSubmitInput = onSubmitInput
+                        )
+                    }
+                    BottomPanelTab.PROBLEMS -> {
+                        ProblemsBody(
+                            diagnostics = diagnostics,
+                            onDiagnosticClick = onDiagnosticClick
+                        )
+                    }
                 }
-            )
+            }
         }
     }
 }
@@ -1367,6 +1452,8 @@ private fun ConsoleBody(
     runState: RunState,
     pendingPrompt: String?,
     showInput: Boolean,
+    fontSizeSp: Int,
+    onInputFocusChanged: (Boolean) -> Unit,
     onCopyAll: () -> Unit,
     onClear: () -> Unit,
     onStop: () -> Unit,
@@ -1380,65 +1467,94 @@ private fun ConsoleBody(
         if (entries.isNotEmpty()) listState.animateScrollToItem(entries.lastIndex)
     }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        // Compact console action strip
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            if (runState == RunState.RUNNING || runState == RunState.WAITING_FOR_INPUT) {
-                IconButton(onClick = onStop) {
-                    Icon(Icons.Default.Stop, contentDescription = "Остановить")
+            Text(
+                text = when (runState) {
+                    RunState.STARTING -> "Запуск Python…"
+                    RunState.RUNNING -> "Выполняется…"
+                    RunState.WAITING_FOR_INPUT -> "Ожидание input()"
+                    RunState.STOPPING -> "Остановка…"
+                    RunState.FAILED -> "Завершено с ошибкой"
+                    RunState.FINISHED -> "Выполнение завершено"
+                    RunState.IDLE -> "Готово к запуску"
+                },
+                fontSize = 11.sp,
+                color = when (runState) {
+                    RunState.RUNNING, RunState.STARTING -> KotoPalette.RunGreen
+                    RunState.WAITING_FOR_INPUT -> KotoPalette.WarningAmber
+                    RunState.FAILED -> KotoPalette.StopRed
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.padding(start = 4.dp)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (runState == RunState.RUNNING || runState == RunState.WAITING_FOR_INPUT) {
+                    IconButton(onClick = onStop, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Default.Stop, contentDescription = "Остановить", modifier = Modifier.size(16.dp), tint = KotoPalette.StopRed)
+                    }
                 }
-            }
-            IconButton(onClick = onRestart) {
-                Icon(Icons.Default.Refresh, contentDescription = "Перезапустить")
-            }
-            IconButton(onClick = onCopyAll) {
-                Icon(Icons.Default.ContentCopy, contentDescription = "Копировать вывод")
-            }
-            IconButton(onClick = onClear) {
-                Icon(Icons.Default.DeleteOutline, contentDescription = "Очистить консоль")
+                IconButton(onClick = onRestart, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Перезапустить", modifier = Modifier.size(16.dp))
+                }
+                IconButton(onClick = onCopyAll, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Копировать вывод", modifier = Modifier.size(15.dp))
+                }
+                IconButton(onClick = onClear, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = "Очистить консоль", modifier = Modifier.size(16.dp))
+                }
             }
         }
 
+        // Monospace output viewport
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .heightIn(min = 90.dp, max = 180.dp)
-                .background(Color(0xFF0A0C0F))
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.background)
                 .padding(8.dp)
         ) {
             if (entries.isEmpty()) {
                 item {
                     Text(
-                        text = "Вывод программы появится здесь.",
+                        text = "Вывод программы появится здесь. Нажмите ▶ в верхней панели.",
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        color = Color(0xFF7B8798)
+                        fontSize = fontSizeSp.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
                 items(entries, key = { it.id }) { entry ->
                     val color = when (entry.stream) {
-                        ConsoleStreamType.STDERR -> KotoPalette.ErrorRed
-                        ConsoleStreamType.STDIN_ECHO -> Color(0xFF9EC5F8)
+                        ConsoleStreamType.STDERR -> KotoPalette.StopRed
+                        ConsoleStreamType.STDIN_ECHO -> KotoPalette.CalmBlue
                         ConsoleStreamType.SYSTEM -> KotoPalette.WarningAmber
-                        ConsoleStreamType.BUILD -> KotoPalette.SuccessGreen
-                        ConsoleStreamType.STDOUT -> Color(0xFFEEF1F5)
+                        ConsoleStreamType.BUILD -> KotoPalette.RunGreen
+                        ConsoleStreamType.STDOUT -> MaterialTheme.colorScheme.onBackground
                     }
                     Text(
                         text = entry.text.trimEnd('\\n'),
                         color = color,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = (fontSizeSp + 4).sp
                     )
                 }
             }
         }
 
+        // Interactive stdin bar
         if (showInput) {
             Spacer(Modifier.height(6.dp))
             Row(
@@ -1452,17 +1568,27 @@ private fun ConsoleBody(
                     singleLine = true,
                     placeholder = {
                         Text(
-                            text = if (pendingPrompt != null) "Ответ на input(): $pendingPrompt" else "Введите строку для stdin…",
-                            fontSize = 12.sp
+                            text = if (pendingPrompt != null) "input(): $pendingPrompt" else "Ввод stdin…",
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { onInputFocusChanged(it.isFocused) }
                 )
-                IconButton(onClick = {
-                    onSubmitInput(inputText)
-                    inputText = ""
-                }) {
-                    Icon(Icons.Default.Send, contentDescription = "Отправить ввод")
+                IconButton(
+                    onClick = {
+                        onSubmitInput(inputText)
+                        inputText = ""
+                    }
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "Отправить ввод",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }
@@ -1470,126 +1596,67 @@ private fun ConsoleBody(
 }
 
 @Composable
-private fun PackagesBody(
-    installed: List<InstalledPackageRecord>,
-    searched: PyPiPackageInfo?,
-    op: PackageOperationState,
-    onSearch: (String) -> Unit,
-    onInstall: (String, String?) -> Unit,
-    onUninstall: (String) -> Unit,
-    onInstallRequirements: () -> Unit
+private fun ProblemsBody(
+    diagnostics: List<DiagnosticItem>,
+    onDiagnosticClick: (DiagnosticItem) -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
-    var selectedVersion by remember(searched?.name) { mutableStateOf(searched?.latestVersion.orEmpty()) }
-
-    Column(
+    if (diagnostics.isEmpty()) {
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Ошибок и предупреждений не найдено.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
+    LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 260.dp)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("Пакет на PyPI (напр. colorama)") },
-                modifier = Modifier.weight(1f)
-            )
-            Button(enabled = query.isNotBlank() && !op.busy, onClick = { onSearch(query) }) {
-                Text("Найти")
+        items(diagnostics, key = { it.id }) { item ->
+            val badgeColor = when (item.severity) {
+                DiagnosticSeverity.ERROR -> KotoPalette.StopRed
+                DiagnosticSeverity.WARNING -> KotoPalette.WarningAmber
+                DiagnosticSeverity.INFO -> KotoPalette.CalmBlue
             }
-            OutlinedButton(enabled = !op.busy, onClick = onInstallRequirements) {
-                Text("req.txt")
-            }
-        }
-
-        if (op.busy) {
-            LinearProgressIndicator(
-                progress = { (op.progressPercent / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text(op.stage, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        op.lastError?.let {
-            Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
-        }
-        op.lastLog?.let {
-            Text(it, fontSize = 11.sp, color = KotoPalette.SuccessGreen)
-        }
-
-        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp)) {
-            if (searched != null) {
-                item(key = "searched_${searched.name}") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text("${searched.name} · ${searched.latestVersion}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        if (searched.summary.isNotBlank()) {
-                            Text(searched.summary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text(
-                            searched.compatibilityNote,
-                            fontSize = 11.sp,
-                            color = when (searched.compatibility) {
-                                PackageCompatibility.PURE_PYTHON_RUNTIME_OK,
-                                PackageCompatibility.BUNDLED_IN_APK -> KotoPalette.SuccessGreen
-                                else -> KotoPalette.WarningAmber
-                            }
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = selectedVersion,
-                                onValueChange = { selectedVersion = it },
-                                singleLine = true,
-                                label = { Text("Версия", fontSize = 11.sp) },
-                                modifier = Modifier.width(120.dp)
-                            )
-                            Button(
-                                enabled = !op.busy && searched.compatibility == PackageCompatibility.PURE_PYTHON_RUNTIME_OK,
-                                onClick = { onInstall(searched.name, selectedVersion.ifBlank { null }) }
-                            ) {
-                                Text("Установить")
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                }
-            }
-
-            items(installed, key = { "${it.source}:${it.name}" }) { pkg ->
-                Row(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onDiagnosticClick(item) }
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("${pkg.name} · ${pkg.version}", fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                        Text(
-                            if (pkg.source == "bundled-chaquopy") "Встроен в APK (Chaquopy ARM64)" else "Установлен в проект (.koto-venv)",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (pkg.source == "runtime-pypi") {
-                        TextButton(onClick = { onInstall(pkg.name, null) }) { Text("Обновить", fontSize = 11.sp) }
-                        TextButton(onClick = { onUninstall(pkg.name) }) { Text("Удалить", fontSize = 11.sp) }
-                    }
+                        .size(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(badgeColor)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.message,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${item.fileName}:${item.line}:${item.column} · ${item.source}",
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
