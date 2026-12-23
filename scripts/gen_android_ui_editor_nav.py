@@ -8,6 +8,7 @@ def get_ui_editor_and_nav_files() -> Dict[str, str]:
     return {
         f"{base}/ui/screens/EditorWorkspaceScreen.kt": """package com.koto.studio.ui.screens
 
+import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -141,6 +142,8 @@ fun EditorWorkspaceScreen(
     onRenameNode: (FileNode, String) -> Unit,
     onCopyNode: (FileNode, String) -> Unit,
     onMoveNode: (FileNode, String) -> Unit,
+    onDuplicateNode: (FileNode) -> Unit = {},
+    onShareNode: (FileNode) -> Unit = {},
     onDeleteNode: (FileNode) -> Unit,
     onTextChanged: (String, String) -> Unit,
     onCursorChanged: (String, Int, Int) -> Unit,
@@ -254,6 +257,21 @@ fun EditorWorkspaceScreen(
         onTextChanged(tab.id, lines.joinToString("\\n"))
     }
 
+    fun deleteCurrentLine() {
+        val tab = activeTab ?: return
+        val lines = tab.content.split('\\n').toMutableList()
+        if (lines.isEmpty()) return
+        val idx = (tab.cursorLine - 1).coerceIn(0, lines.lastIndex)
+        lines.removeAt(idx)
+        onTextChanged(tab.id, lines.joinToString("\\n"))
+    }
+
+    fun dispatchBackspace() {
+        val editor = editorRef ?: return
+        editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+        editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+    }
+
     val explorerContent: @Composable () -> Unit = {
         FileTreePanel(
             title = projectName,
@@ -272,6 +290,8 @@ fun EditorWorkspaceScreen(
             onRenameNode = onRenameNode,
             onCopyNode = onCopyNode,
             onMoveNode = onMoveNode,
+            onDuplicateNode = onDuplicateNode,
+            onShareNode = onShareNode,
             onDeleteNode = onDeleteNode,
             modifier = Modifier.fillMaxSize()
         )
@@ -285,7 +305,7 @@ fun EditorWorkspaceScreen(
                 .statusBarsPadding()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
         ) {
-            // 1. Compact Editor Top Toolbar (52dp)
+            // 1. Compact Editor Top Toolbar (48dp)
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
@@ -293,7 +313,7 @@ fun EditorWorkspaceScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(48.dp)
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -388,6 +408,37 @@ fun EditorWorkspaceScreen(
                             expanded = showTopOverflow,
                             onDismissRequest = { showTopOverflow = false }
                         ) {
+                            if (activeTab != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Отменить") },
+                                    onClick = { showTopOverflow = false; editorRef?.undo() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Повторить") },
+                                    onClick = { showTopOverflow = false; editorRef?.redo() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Выделить всё") },
+                                    onClick = { showTopOverflow = false; editorRef?.selectAll() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Копировать") },
+                                    onClick = { showTopOverflow = false; editorRef?.copyText() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Вырезать") },
+                                    onClick = { showTopOverflow = false; editorRef?.cutText() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Вставить") },
+                                    onClick = { showTopOverflow = false; editorRef?.pasteText() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Удалить строку") },
+                                    onClick = { showTopOverflow = false; deleteCurrentLine() }
+                                )
+                                HorizontalDivider()
+                            }
                             DropdownMenuItem(
                                 text = { Text("Палитра команд") },
                                 onClick = { showTopOverflow = false; showCommandPalette = true }
@@ -487,75 +538,78 @@ fun EditorWorkspaceScreen(
                         )
                     }
 
-                    // Maximized Code Editor Area
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        if (activeTab == null) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(24.dp),
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = "Нет открытых файлов",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "Откройте файл из проводника или создайте новый.",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(Modifier.height(14.dp))
-                                TextButton(onClick = {
-                                    if (isWideScreen) wideSidebarVisible = true
-                                    else scope.launch { drawerState.open() }
-                                }) {
-                                    Text("Открыть проводник")
+                    // Maximized Code Editor Area (hidden while console is FULLSCREEN)
+                    if (consoleSheetState != ConsoleSheetState.FULLSCREEN) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            if (activeTab == null) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "Нет открытых файлов",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = "Откройте файл из проводника или создайте новый пустой файл.",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.height(14.dp))
+                                    TextButton(onClick = {
+                                        if (isWideScreen) wideSidebarVisible = true
+                                        else scope.launch { drawerState.open() }
+                                    }) {
+                                        Text("Открыть проводник")
+                                    }
                                 }
+                            } else {
+                                SoraCodeEditorHost(
+                                    text = activeTab.content,
+                                    language = activeTab.language,
+                                    settings = settings,
+                                    fileKey = activeTab.id,
+                                    initialCursorLine = activeTab.cursorLine,
+                                    initialCursorColumn = activeTab.cursorColumn,
+                                    modifier = Modifier.fillMaxSize(),
+                                    onTextChanged = onTextChanged,
+                                    onCursorChanged = onCursorChanged,
+                                    onEditorReady = { editorRef = it }
+                                )
                             }
-                        } else {
-                            SoraCodeEditorHost(
-                                text = activeTab.content,
-                                language = activeTab.language,
-                                settings = settings,
-                                fileKey = activeTab.id,
-                                initialCursorLine = activeTab.cursorLine,
-                                initialCursorColumn = activeTab.cursorColumn,
-                                modifier = Modifier.fillMaxSize(),
-                                onTextChanged = onTextChanged,
-                                onCursorChanged = onCursorChanged,
-                                onEditorReady = { editorRef = it }
+                        }
+
+                        // Optional Developer Keyboard Bar (OFF by default; shown only when enabled in Settings)
+                        if (settings.showKeyboardToolbar && activeTab != null && (isImeVisible || settings.pinKeyboardToolbar)) {
+                            DeveloperKeyboardBar(
+                                symbolsOrderRaw = settings.keyboardSymbolsOrder,
+                                tabSize = settings.tabSize,
+                                onInsert = { s -> editorRef?.insertText(s, s.length) },
+                                onBackspace = { dispatchBackspace() },
+                                onMoveCursor = { delta -> moveCursorBy(delta) },
+                                onUndo = { editorRef?.undo() },
+                                onRedo = { editorRef?.redo() },
+                                onToggleComment = {
+                                    val tab = activeTab
+                                    val updated = CommentToggler.toggleLines(
+                                        tab.content,
+                                        tab.cursorLine,
+                                        tab.cursorLine,
+                                        tab.language
+                                    )
+                                    onTextChanged(tab.id, updated)
+                                },
+                                onIndentLine = { indentCurrentLine(true) },
+                                onOutdentLine = { indentCurrentLine(false) },
+                                onSave = onSaveActive
                             )
                         }
                     }
 
-                    // Single-row Developer Keyboard Bar (shown when toolbar enabled & file open)
-                    if (settings.showKeyboardToolbar && activeTab != null && (isImeVisible || consoleSheetState == ConsoleSheetState.COLLAPSED)) {
-                        DeveloperKeyboardBar(
-                            symbolsOrderRaw = settings.keyboardSymbolsOrder,
-                            tabSize = settings.tabSize,
-                            onInsert = { s -> editorRef?.insertText(s, s.length) },
-                            onMoveCursor = { delta -> moveCursorBy(delta) },
-                            onUndo = { editorRef?.undo() },
-                            onRedo = { editorRef?.redo() },
-                            onToggleComment = {
-                                val tab = activeTab
-                                val updated = CommentToggler.toggleLines(
-                                    tab.content,
-                                    tab.cursorLine,
-                                    tab.cursorLine,
-                                    tab.language
-                                )
-                                onTextChanged(tab.id, updated)
-                            },
-                            onIndentLine = { indentCurrentLine(true) },
-                            onOutdentLine = { indentCurrentLine(false) },
-                            onSave = onSaveActive
-                        )
-                    }
-
-                    // 3-state draggable Console / Problems / Build Panel
+                    // Draggable Console / Output / Problems / Build Panel (COLLAPSED before Run)
                     IdeBottomPanel(
                         selectedTab = selectedBottomTab,
                         sheetState = consoleSheetState,
@@ -564,6 +618,8 @@ fun EditorWorkspaceScreen(
                         pendingPrompt = pendingPrompt,
                         diagnostics = diagnostics,
                         terminalFontSizeSp = settings.terminalFontSizeSp,
+                        terminalColorScheme = settings.terminalColorScheme,
+                        autoScroll = settings.terminalAutoScroll,
                         onSelectTab = onSelectBottomTab,
                         onSetSheetState = onSetConsoleSheetState,
                         onInputFocusChanged = { focused -> consoleInputFocused = focused },
@@ -575,11 +631,16 @@ fun EditorWorkspaceScreen(
                             if (activeTab?.relativePath == item.relativePath) {
                                 jumpToLine(item.line, item.column)
                             }
+                        },
+                        modifier = if (consoleSheetState == ConsoleSheetState.FULLSCREEN) {
+                            Modifier.weight(1f)
+                        } else {
+                            Modifier
                         }
                     )
 
-                    // Compact Status Bar & Bottom Navigation (hidden when keyboard is open)
-                    if (!isImeVisible) {
+                    // Compact Status Bar & Bottom Navigation (hidden when keyboard is open or terminal fullscreen)
+                    if (!isImeVisible && consoleSheetState != ConsoleSheetState.FULLSCREEN) {
                         StatusStrip(
                             language = activeTab?.language?.displayName ?: "—",
                             cursorText = if (activeTab != null) "${activeTab.cursorLine}:${activeTab.cursorColumn}" else "—",
@@ -604,7 +665,7 @@ fun EditorWorkspaceScreen(
                             onSearchClick = { if (activeTab != null) showFindBar = !showFindBar },
                             onTerminalClick = {
                                 if (consoleSheetState == ConsoleSheetState.COLLAPSED) {
-                                    onSelectBottomTab(BottomPanelTab.TERMINAL)
+                                    onSelectBottomTab(BottomPanelTab.OUTPUT)
                                     onSetConsoleSheetState(ConsoleSheetState.PARTIAL)
                                 } else {
                                     onSetConsoleSheetState(ConsoleSheetState.COLLAPSED)
@@ -1140,9 +1201,12 @@ fun WebPreviewScreen(
 object KotoRoutes {
     const val HOME = "home"
     const val SETTINGS = "settings"
+    const val MY_FILES = "my_files"
+    const val TRASH = "trash"
     const val EDITOR = "editor/{projectId}"
     const val PREVIEW = "preview/{projectId}"
     const val PACKAGES = "packages/{projectId}"
+    const val STANDALONE_PROJECT_ID = "__standalone__"
 
     fun editor(projectId: String) = "editor/$projectId"
     fun preview(projectId: String) = "preview/$projectId"
@@ -1183,9 +1247,15 @@ import com.koto.studio.domain.model.ProjectTemplateType
 import com.koto.studio.domain.model.PyPiPackageInfo
 import com.koto.studio.domain.model.RunConfiguration
 import com.koto.studio.domain.model.StudioSettings
+import com.koto.studio.domain.model.TrashItem
+import com.koto.studio.domain.model.TrashItemKind
 import com.koto.studio.editor.LanguageDetector
+import com.koto.studio.editor.TextMateManager
+import com.koto.studio.filesystem.AutoSaveGuard
+import com.koto.studio.filesystem.FileShareHelper
 import com.koto.studio.filesystem.ProjectFileOps
 import com.koto.studio.filesystem.SafFileTreeManager
+import com.koto.studio.filesystem.StandaloneFilesManager
 import com.koto.studio.packages.WheelInstaller
 import com.koto.studio.projects.SafeZipManager
 import com.koto.studio.runtime.EntryFileSelector
@@ -1196,9 +1266,11 @@ import com.koto.studio.ui.components.BottomPanelTab
 import com.koto.studio.ui.components.ConsoleSheetState
 import com.koto.studio.ui.screens.EditorWorkspaceScreen
 import com.koto.studio.ui.screens.HomeScreen
+import com.koto.studio.ui.screens.MyFilesScreen
 import com.koto.studio.ui.screens.PackagesScreen
 import com.koto.studio.ui.screens.WebPreviewScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -1216,6 +1288,10 @@ fun KotoNavHost(
     var pendingExportProject by remember { mutableStateOf<ProjectRecord?>(null) }
     var lastActiveProjectId by remember { mutableStateOf<String?>(null) }
     var fileCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var trashRevision by remember { mutableIntStateOf(0) }
+    var standaloneRevision by remember { mutableIntStateOf(0) }
+    var trashItems by remember { mutableStateOf<List<TrashItem>>(emptyList()) }
+    var standaloneFiles by remember { mutableStateOf<List<FileNode>>(emptyList()) }
 
     LaunchedEffect(projects) {
         fileCounts = withContext(Dispatchers.IO) {
@@ -1224,6 +1300,14 @@ fun KotoNavHost(
                 project.id to if (dir.exists()) countProjectFiles(dir) else 0
             }
         }
+    }
+
+    LaunchedEffect(trashRevision) {
+        trashItems = withContext(Dispatchers.IO) { app.trashManager.listItems() }
+    }
+
+    LaunchedEffect(standaloneRevision) {
+        standaloneFiles = withContext(Dispatchers.IO) { app.standaloneFilesManager.listRecursive() }
     }
 
     val openFolderLauncher = rememberLauncherForActivityResult(
@@ -1327,7 +1411,18 @@ fun KotoNavHost(
             HomeScreen(
                 projects = projects,
                 fileCounts = fileCounts,
+                trashCount = trashItems.size,
+                internalFilesRoot = app.filesDir.absolutePath,
                 onOpenProject = { navController.navigate(KotoRoutes.editor(it.id)) },
+                onOpenMyFiles = {
+                    standaloneRevision++
+                    trashRevision++
+                    navController.navigate(KotoRoutes.MY_FILES)
+                },
+                onOpenTrash = {
+                    trashRevision++
+                    navController.navigate(KotoRoutes.TRASH)
+                },
                 onCreateQuickFile = { fileName, language, targetProjectId ->
                     scope.launch(Dispatchers.IO) {
                         val safeName = if (FileSafetyUtils.isValidFileName(fileName)) fileName else {
@@ -1338,40 +1433,41 @@ fun KotoNavHost(
                             projects.firstOrNull { it.id == targetProjectId }
                         } else null
 
-                        val record = if (targetProject != null) {
-                            targetProject
+                        if (targetProject != null) {
+                            val dir = File(targetProject.locationUri).apply { mkdirs() }
+                            val targetFile = FileSafetyUtils.resolveSafeChild(dir, safeName)
+                            if (!targetFile.exists()) {
+                                // Strictly 0 bytes — no boilerplate, comments, or Hello World
+                                targetFile.writeBytes(ByteArray(0))
+                            }
+                            AutoSaveGuard.clearDeleted(targetFile.absolutePath)
+                            app.sessionStore.save(
+                                targetProject.id,
+                                ProjectSessionState(
+                                    openRelativePaths = listOf(safeName),
+                                    activeRelativePath = safeName,
+                                    cursorByPath = mapOf(safeName to "1:1")
+                                )
+                            )
+                            withContext(Dispatchers.Main) {
+                                navController.navigate(KotoRoutes.editor(targetProject.id))
+                            }
                         } else {
-                            val id = UUID.randomUUID().toString()
-                            val dir = File(app.filesDir, "projects/$id").apply { mkdirs() }
-                            val created = ProjectRecord(
-                                id = id,
-                                name = safeName.substringBeforeLast(".").ifBlank { "Quick Script" },
-                                language = language.displayName,
-                                locationUri = dir.absolutePath,
-                                modifiedAtMillis = System.currentTimeMillis(),
-                                templateType = if (language == CodeLanguage.PYTHON) ProjectTemplateType.PYTHON
-                                else if (language == CodeLanguage.HTML) ProjectTemplateType.WEB
-                                else ProjectTemplateType.EMPTY
-                            )
-                            app.projectRepository.upsert(created)
-                            created
-                        }
-                        val dir = File(record.locationUri).apply { mkdirs() }
-                        val starter = starterContentFor(language, safeName)
-                        val targetFile = FileSafetyUtils.resolveSafeChild(dir, safeName)
-                        if (!targetFile.exists()) {
-                            targetFile.writeText(starter, Charsets.UTF_8)
-                        }
-                        app.sessionStore.save(
-                            record.id,
-                            ProjectSessionState(
-                                openRelativePaths = listOf(safeName),
-                                activeRelativePath = safeName,
-                                cursorByPath = mapOf(safeName to "1:1")
-                            )
-                        )
-                        withContext(Dispatchers.Main) {
-                            navController.navigate(KotoRoutes.editor(record.id))
+                            val createdRes = app.standaloneFilesManager.createEmptyFile(relativePath = safeName)
+                            if (createdRes is AppResult.Success) {
+                                app.sessionStore.save(
+                                    KotoRoutes.STANDALONE_PROJECT_ID,
+                                    ProjectSessionState(
+                                        openRelativePaths = listOf(safeName),
+                                        activeRelativePath = safeName,
+                                        cursorByPath = mapOf(safeName to "1:1")
+                                    )
+                                )
+                                standaloneRevision++
+                                withContext(Dispatchers.Main) {
+                                    navController.navigate(KotoRoutes.editor(KotoRoutes.STANDALONE_PROJECT_ID))
+                                }
+                            }
                         }
                     }
                 },
@@ -1391,6 +1487,9 @@ fun KotoNavHost(
                 onRenameProject = { project, newName ->
                     scope.launch { app.projectRepository.rename(project.id, newName) }
                 },
+                onShareProject = { project ->
+                    FileShareHelper.shareProjectSummary(app, project.name, fileCounts[project.id] ?: 0)
+                },
                 onExportProject = { project ->
                     pendingExportProject = project
                     exportProjectZipLauncher.launch("${project.name.replace(' ', '_')}.zip")
@@ -1398,20 +1497,107 @@ fun KotoNavHost(
                 onRemoveRecent = { project ->
                     scope.launch { app.projectRepository.removeFromRecents(project.id) }
                 },
+                onDeleteProject = { project ->
+                    scope.launch(Dispatchers.IO) {
+                        val dir = File(project.locationUri)
+                        if (app.trashManager.isInternalPath(dir)) {
+                            app.trashManager.moveProjectToTrash(project)
+                        } else if (dir.exists()) {
+                            AutoSaveGuard.markDeletedTree(dir)
+                            dir.deleteRecursively()
+                        }
+                        app.projectRepository.removeFromRecents(project.id)
+                        app.sessionStore.save(project.id, ProjectSessionState())
+                        trashRevision++
+                    }
+                },
                 onOpenSettings = { navController.navigate(KotoRoutes.SETTINGS) }
+            )
+        }
+
+        composable(KotoRoutes.MY_FILES) {
+            MyFilesHost(
+                initialTab = 0,
+                app = app,
+                files = standaloneFiles,
+                trashItems = trashItems,
+                onRefreshStandalone = { standaloneRevision++ },
+                onRefreshTrash = { trashRevision++ },
+                onRestoreProject = { item ->
+                    scope.launch(Dispatchers.IO) {
+                        app.projectRepository.upsert(app.trashManager.restoreProjectRecord(item))
+                    }
+                },
+                onOpenStandaloneFile = { node ->
+                    app.sessionStore.save(
+                        KotoRoutes.STANDALONE_PROJECT_ID,
+                        ProjectSessionState(
+                            openRelativePaths = listOf(node.relativePath),
+                            activeRelativePath = node.relativePath,
+                            cursorByPath = mapOf(node.relativePath to "1:1")
+                        )
+                    )
+                    navController.navigate(KotoRoutes.editor(KotoRoutes.STANDALONE_PROJECT_ID))
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(KotoRoutes.TRASH) {
+            MyFilesHost(
+                initialTab = 1,
+                app = app,
+                files = standaloneFiles,
+                trashItems = trashItems,
+                onRefreshStandalone = { standaloneRevision++ },
+                onRefreshTrash = { trashRevision++ },
+                onRestoreProject = { item ->
+                    scope.launch(Dispatchers.IO) {
+                        app.projectRepository.upsert(app.trashManager.restoreProjectRecord(item))
+                    }
+                },
+                onOpenStandaloneFile = { node ->
+                    app.sessionStore.save(
+                        KotoRoutes.STANDALONE_PROJECT_ID,
+                        ProjectSessionState(
+                            openRelativePaths = listOf(node.relativePath),
+                            activeRelativePath = node.relativePath,
+                            cursorByPath = mapOf(node.relativePath to "1:1")
+                        )
+                    )
+                    navController.navigate(KotoRoutes.editor(KotoRoutes.STANDALONE_PROJECT_ID))
+                },
+                onBack = { navController.popBackStack() }
             )
         }
 
         composable(KotoRoutes.SETTINGS) {
             val pythonInfo = remember { app.pythonRuntime.getRuntimeVersionInfo() }
-            val activeId = lastActiveProjectId ?: projects.firstOrNull()?.id
+            val activeId = lastActiveProjectId?.takeIf { it != KotoRoutes.STANDALONE_PROJECT_ID }
+                ?: projects.firstOrNull()?.id
+            val storageSummary = remember(projects.size, standaloneFiles.size, trashItems.size) {
+                val root = app.filesDir.absolutePath
+                "Внутреннее хранилище: $root"
+            }
             SettingsScreen(
                 settings = settings,
                 pythonInfo = pythonInfo,
+                textMateError = TextMateManager.lastError,
+                storageSummary = storageSummary,
+                trashCount = trashItems.size,
                 hasActiveProject = activeId != null,
                 onBack = { navController.popBackStack() },
                 onUpdate = { transform -> scope.launch { app.settingsRepository.update(transform) } },
                 onOpenPackages = activeId?.let { id -> { navController.navigate(KotoRoutes.packages(id)) } },
+                onOpenMyFiles = {
+                    standaloneRevision++
+                    trashRevision++
+                    navController.navigate(KotoRoutes.MY_FILES)
+                },
+                onOpenTrash = {
+                    trashRevision++
+                    navController.navigate(KotoRoutes.TRASH)
+                },
                 onExportDiagnostics = { exportDiagnosticsLauncher.launch("koto-studio-diagnostics.txt") }
             )
         }
@@ -1504,16 +1690,18 @@ fun KotoNavHost(
 
         composable(KotoRoutes.EDITOR) { backStack ->
             val projectId = backStack.arguments?.getString("projectId").orEmpty()
-            val project = projects.firstOrNull { it.id == projectId }
-            val projectDir = project?.let { File(it.locationUri) }
+            val isStandalone = projectId == KotoRoutes.STANDALONE_PROJECT_ID
+            val project = if (isStandalone) null else projects.firstOrNull { it.id == projectId }
+            val projectDir = if (isStandalone) app.standaloneFilesManager.rootDir else project?.let { File(it.locationUri) }
+            val displayProjectName = if (isStandalone) "Мои файлы" else project?.name ?: "Проект"
             var treeRevision by remember(projectId) { mutableIntStateOf(0) }
             var errorMessage by remember(projectId) { mutableStateOf<String?>(null) }
 
             LaunchedEffect(projectId) {
-                if (projectId.isNotBlank()) lastActiveProjectId = projectId
+                if (projectId.isNotBlank() && !isStandalone) lastActiveProjectId = projectId
             }
 
-            val files = remember(project?.locationUri, treeRevision) {
+            val files = remember(projectDir?.absolutePath, treeRevision) {
                 if (projectDir != null && projectDir.exists()) loadTreeRecursive(projectDir, projectDir)
                 else emptyList()
             }
@@ -1525,13 +1713,15 @@ fun KotoNavHost(
             val consoleEntries by app.pythonRuntime.console.collectAsState()
             val runState by app.pythonRuntime.state.collectAsState()
             val pendingPrompt by app.pythonRuntime.pendingPrompt.collectAsState()
-            var selectedBottomTab by remember(projectId) { mutableStateOf(BottomPanelTab.TERMINAL) }
+            var selectedBottomTab by remember(projectId) { mutableStateOf(BottomPanelTab.OUTPUT) }
             var consoleSheetState by remember(projectId) { mutableStateOf(ConsoleSheetState.COLLAPSED) }
             var runConfig by remember(projectId) {
                 mutableStateOf(
                     RunConfiguration(
                         projectId = projectId,
-                        entryRelativePath = ""
+                        entryRelativePath = "",
+                        arguments = settings.defaultRunArgs,
+                        workingDirectoryRelative = settings.defaultWorkingDir
                     )
                 )
             }
@@ -1584,10 +1774,15 @@ fun KotoNavHost(
                 }
             }
 
-            LaunchedEffect(projectId, project?.locationUri) {
-                if (project == null || projectDir == null || sessionLoaded) return@LaunchedEffect
+            LaunchedEffect(projectId, projectDir?.absolutePath) {
+                if (projectDir == null || sessionLoaded) return@LaunchedEffect
+                if (!isStandalone && project == null) return@LaunchedEffect
                 sessionLoaded = true
-                val restored = if (settings.restoreTabsOnLaunch) app.sessionStore.load(projectId) else ProjectSessionState()
+                val restored = if (settings.restoreTabsOnLaunch || isStandalone) {
+                    app.sessionStore.load(projectId)
+                } else {
+                    ProjectSessionState()
+                }
                 val validSavedPaths = restored.openRelativePaths.filter {
                     runCatching {
                         val f = FileSafetyUtils.resolveSafeChild(projectDir, it)
@@ -1603,18 +1798,47 @@ fun KotoNavHost(
                     }
                     activeTabId = restored.activeRelativePath?.takeIf { p -> openTabs.any { it.id == p } }
                         ?: openTabs.firstOrNull()?.id
-                } else {
+                } else if (!isStandalone && project != null) {
                     val entry = EntryFileSelector.selectBestEntry(files, project.templateType)
                     if (entry != null) {
                         openRelativeFile(entry.relativePath)
                     }
                 }
-                val defaultEntry = activeTabId ?: EntryFileSelector.selectBestEntry(files, project.templateType)?.relativePath.orEmpty()
-                runConfig = app.runManager.buildDefaultConfig(projectId, defaultEntry)
+                val defaultEntry = activeTabId ?: if (project != null) {
+                    EntryFileSelector.selectBestEntry(files, project.templateType)?.relativePath.orEmpty()
+                } else ""
+                runConfig = app.runManager.buildDefaultConfig(projectId, defaultEntry).copy(
+                    arguments = settings.defaultRunArgs,
+                    workingDirectoryRelative = settings.defaultWorkingDir
+                )
+            }
+
+            // Debounced auto-save guarded by AutoSaveGuard so deleted files are never recreated
+            val activeTabSnapshot = openTabs.firstOrNull { it.id == activeTabId }
+            LaunchedEffect(activeTabSnapshot?.id, activeTabSnapshot?.content, settings.autoSave, settings.autoSaveIntervalSec) {
+                val tab = activeTabSnapshot ?: return@LaunchedEffect
+                val dir = projectDir ?: return@LaunchedEffect
+                if (!settings.autoSave || !tab.isDirty) return@LaunchedEffect
+                delay(settings.autoSaveIntervalSec.coerceIn(2, 30) * 1000L)
+                val targetFile = runCatching { FileSafetyUtils.resolveSafeChild(dir, tab.relativePath) }.getOrNull()
+                    ?: return@LaunchedEffect
+                if (AutoSaveGuard.isBlocked(targetFile.absolutePath) || !targetFile.exists()) return@LaunchedEffect
+                if (isStandalone) {
+                    withContext(Dispatchers.IO) { targetFile.writeText(tab.content, Charsets.UTF_8) }
+                    val idx = openTabs.indexOfFirst { it.id == tab.id }
+                    if (idx >= 0) openTabs[idx] = openTabs[idx].copy(savedContent = tab.content)
+                    standaloneRevision++
+                } else {
+                    val res = app.projectManager.saveFileWithHistory(projectId, dir, tab.relativePath, tab.content)
+                    if (res is AppResult.Success) {
+                        val idx = openTabs.indexOfFirst { it.id == tab.id }
+                        if (idx >= 0) openTabs[idx] = openTabs[idx].copy(savedContent = tab.content)
+                    }
+                }
             }
 
             EditorWorkspaceScreen(
-                projectName = project?.name ?: "Проект",
+                projectName = displayProjectName,
                 files = files,
                 tabs = openTabs,
                 activeTabId = activeTabId,
@@ -1666,10 +1890,12 @@ fun KotoNavHost(
                 },
                 onCreateFile = { relPath ->
                     val dir = projectDir ?: return@EditorWorkspaceScreen
-                    when (val res = fileTreeManager.createLocalFile(dir, relPath, "")) {
+                    when (val res = app.standaloneFilesManager.createEmptyFile(dir, relPath)) {
                         is AppResult.Success -> {
                             treeRevision++
-                            openRelativeFile(relPath)
+                            if (isStandalone) standaloneRevision++
+                            val rel = res.value.canonicalFile.relativeTo(dir.canonicalFile).path.replace('\\\\', '/')
+                            openRelativeFile(rel, 1, 1)
                         }
                         is AppResult.Failure -> errorMessage = res.message
                     }
@@ -1677,7 +1903,10 @@ fun KotoNavHost(
                 onCreateFolder = { relPath ->
                     val dir = projectDir ?: return@EditorWorkspaceScreen
                     when (val res = ProjectFileOps.createDirectory(dir, relPath)) {
-                        is AppResult.Success -> treeRevision++
+                        is AppResult.Success -> {
+                            treeRevision++
+                            if (isStandalone) standaloneRevision++
+                        }
                         is AppResult.Failure -> errorMessage = res.message
                     }
                 },
@@ -1698,6 +1927,7 @@ fun KotoNavHost(
                                 if (activeTabId == node.relativePath) activeTabId = newRel
                             }
                             treeRevision++
+                            if (isStandalone) standaloneRevision++
                             persistSession()
                         }
                         is AppResult.Failure -> errorMessage = res.message
@@ -1706,7 +1936,10 @@ fun KotoNavHost(
                 onCopyNode = { node, targetRel ->
                     val dir = projectDir ?: return@EditorWorkspaceScreen
                     when (val res = ProjectFileOps.copy(dir, node.relativePath, targetRel)) {
-                        is AppResult.Success -> treeRevision++
+                        is AppResult.Success -> {
+                            treeRevision++
+                            if (isStandalone) standaloneRevision++
+                        }
                         is AppResult.Failure -> errorMessage = res.message
                     }
                 },
@@ -1717,18 +1950,44 @@ fun KotoNavHost(
                             openTabs.removeAll { it.relativePath == node.relativePath }
                             if (activeTabId == node.relativePath) activeTabId = openTabs.lastOrNull()?.id
                             treeRevision++
+                            if (isStandalone) standaloneRevision++
                             persistSession()
                         }
                         is AppResult.Failure -> errorMessage = res.message
                     }
                 },
+                onDuplicateNode = { node ->
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    when (val res = app.standaloneFilesManager.duplicate(dir, node.relativePath)) {
+                        is AppResult.Success -> {
+                            treeRevision++
+                            if (isStandalone) standaloneRevision++
+                        }
+                        is AppResult.Failure -> errorMessage = res.message
+                    }
+                },
+                onShareNode = { node ->
+                    val dir = projectDir ?: return@EditorWorkspaceScreen
+                    val target = runCatching { FileSafetyUtils.resolveSafeChild(dir, node.relativePath) }.getOrNull()
+                    if (target != null) FileShareHelper.shareTextFile(app, target)
+                },
                 onDeleteNode = { node ->
                     val dir = projectDir ?: return@EditorWorkspaceScreen
-                    when (val res = fileTreeManager.deleteLocalRecursively(dir, node.relativePath)) {
+                    val target = runCatching { FileSafetyUtils.resolveSafeChild(dir, node.relativePath) }.getOrNull()
+                        ?: return@EditorWorkspaceScreen
+                    val res = if (app.trashManager.isInternalPath(target)) {
+                        app.trashManager.moveFileOrDirToTrash(target)
+                    } else {
+                        fileTreeManager.deleteLocalRecursively(dir, node.relativePath)
+                    }
+                    when (res) {
                         is AppResult.Success -> {
+                            AutoSaveGuard.markDeleted(target.absolutePath)
                             openTabs.removeAll { it.relativePath == node.relativePath || it.relativePath.startsWith(node.relativePath + "/") }
                             if (openTabs.none { it.id == activeTabId }) activeTabId = openTabs.lastOrNull()?.id
                             treeRevision++
+                            trashRevision++
+                            if (isStandalone) standaloneRevision++
                             persistSession()
                         }
                         is AppResult.Failure -> errorMessage = res.message
@@ -1781,11 +2040,14 @@ fun KotoNavHost(
                             errorMessage = "Нет файла для запуска."
                             return@launch
                         }
+                        if (settings.terminalClearBeforeRun) {
+                            app.pythonRuntime.clearConsole()
+                        }
                         val cfg = runConfig.copy(entryRelativePath = targetEntry)
                         runConfig = cfg
                         when (app.runManager.execute(dir, cfg)) {
                             is RunDispatchResult.StartedPython -> {
-                                selectedBottomTab = BottomPanelTab.TERMINAL
+                                selectedBottomTab = BottomPanelTab.OUTPUT
                                 if (settings.terminalAutoOpenOnRun) {
                                     consoleSheetState = ConsoleSheetState.PARTIAL
                                 }
@@ -1819,29 +2081,132 @@ fun KotoNavHost(
     }
 }
 
+@Composable
+private fun MyFilesHost(
+    initialTab: Int,
+    app: KotoStudioApp,
+    files: List<FileNode>,
+    trashItems: List<TrashItem>,
+    onRefreshStandalone: () -> Unit,
+    onRefreshTrash: () -> Unit,
+    onRestoreProject: (TrashItem) -> Unit,
+    onOpenStandaloneFile: (FileNode) -> Unit,
+    onBack: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val rootDir = app.standaloneFilesManager.rootDir
+
+    MyFilesScreen(
+        initialTab = initialTab,
+        files = files,
+        trashItems = trashItems,
+        onBack = onBack,
+        onOpenStandaloneFile = onOpenStandaloneFile,
+        onCreateEmptyFile = { name ->
+            scope.launch(Dispatchers.IO) {
+                val res = app.standaloneFilesManager.createEmptyFile(rootDir, name)
+                if (res is AppResult.Success) {
+                    val rel = res.value.canonicalFile.relativeTo(rootDir.canonicalFile).path.replace('\\\\', '/')
+                    val node = FileNode(
+                        id = rel,
+                        name = res.value.name,
+                        relativePath = rel,
+                        isDirectory = false,
+                        sizeBytes = 0L,
+                        lastModifiedMillis = res.value.lastModified()
+                    )
+                    onRefreshStandalone()
+                    withContext(Dispatchers.Main) { onOpenStandaloneFile(node) }
+                }
+            }
+        },
+        onCreateFolder = { name ->
+            scope.launch(Dispatchers.IO) {
+                ProjectFileOps.createDirectory(rootDir, name)
+                onRefreshStandalone()
+            }
+        },
+        onRenameNode = { node, newName ->
+            scope.launch(Dispatchers.IO) {
+                ProjectFileOps.rename(rootDir, node.relativePath, newName)
+                onRefreshStandalone()
+            }
+        },
+        onCopyNode = { node, targetRel ->
+            scope.launch(Dispatchers.IO) {
+                ProjectFileOps.copy(rootDir, node.relativePath, targetRel)
+                onRefreshStandalone()
+            }
+        },
+        onMoveNode = { node, targetDirRel ->
+            scope.launch(Dispatchers.IO) {
+                ProjectFileOps.move(rootDir, node.relativePath, targetDirRel)
+                onRefreshStandalone()
+            }
+        },
+        onDuplicateNode = { node ->
+            scope.launch(Dispatchers.IO) {
+                app.standaloneFilesManager.duplicate(rootDir, node.relativePath)
+                onRefreshStandalone()
+            }
+        },
+        onShareNode = { node ->
+            val target = runCatching { FileSafetyUtils.resolveSafeChild(rootDir, node.relativePath) }.getOrNull()
+            if (target != null) FileShareHelper.shareTextFile(app, target)
+        },
+        onDeleteNodes = { nodes ->
+            scope.launch(Dispatchers.IO) {
+                nodes.forEach { node ->
+                    val target = runCatching { FileSafetyUtils.resolveSafeChild(rootDir, node.relativePath) }.getOrNull()
+                    if (target != null && target.exists()) {
+                        app.trashManager.moveFileOrDirToTrash(target)
+                    }
+                }
+                onRefreshStandalone()
+                onRefreshTrash()
+            }
+        },
+        onBulkMoveNodes = { nodes, targetDirRel ->
+            scope.launch(Dispatchers.IO) {
+                nodes.forEach { node ->
+                    ProjectFileOps.move(rootDir, node.relativePath, targetDirRel)
+                }
+                onRefreshStandalone()
+            }
+        },
+        onRestoreTrashItem = { item ->
+            scope.launch(Dispatchers.IO) {
+                app.trashManager.restoreItem(item.id)
+                if (item.kind == TrashItemKind.PROJECT) {
+                    onRestoreProject(item)
+                }
+                onRefreshStandalone()
+                onRefreshTrash()
+            }
+        },
+        onDeleteTrashPermanently = { item ->
+            scope.launch(Dispatchers.IO) {
+                app.trashManager.deletePermanently(item.id)
+                onRefreshTrash()
+            }
+        },
+        onEmptyTrash = {
+            scope.launch(Dispatchers.IO) {
+                app.trashManager.emptyTrash()
+                onRefreshTrash()
+            }
+        }
+    )
+}
+
 private fun countProjectFiles(dir: File): Int {
     var count = 0
     dir.listFiles().orEmpty().forEach { file ->
-        if (file.name == ".koto-venv") return@forEach
+        if (file.name == ".koto-venv" || file.name == ".koto-trash") return@forEach
         if (file.isDirectory) count += countProjectFiles(file)
         else count++
     }
     return count
-}
-
-private fun starterContentFor(language: CodeLanguage, fileName: String): String = when (language) {
-    CodeLanguage.PYTHON -> "# $fileName\\nprint(\\\"Hello from Koto Studio!\\\")\\n"
-    CodeLanguage.HTML -> "<!DOCTYPE html>\\n<html lang=\\\"ru\\\">\\n<head><meta charset=\\\"UTF-8\\\"><title>$fileName</title></head>\\n<body>\\n  <h1>Koto Studio</h1>\\n</body>\\n</html>\\n"
-    CodeLanguage.JAVASCRIPT -> "// $fileName\\nconsole.log(\\\"Hello from Koto Studio!\\\");\\n"
-    CodeLanguage.TYPESCRIPT -> "// $fileName\\nconst message: string = \\\"Hello from Koto Studio!\\\";\\nconsole.log(message);\\n"
-    CodeLanguage.KOTLIN -> "fun main() {\\n    println(\\\"Hello from Koto Studio!\\\")\\n}\\n"
-    CodeLanguage.JAVA -> "public class Main {\\n    public static void main(String[] args) {\\n        System.out.println(\\\"Hello from Koto Studio!\\\");\\n    }\\n}\\n"
-    CodeLanguage.CPP -> "#include <iostream>\\n\\nint main() {\\n    std::cout << \\\"Hello from Koto Studio!\\\" << std::endl;\\n    return 0;\\n}\\n"
-    CodeLanguage.JSON -> "{\\n  \\\"app\\\": \\\"Koto Studio\\\"\\n}\\n"
-    CodeLanguage.CSS -> "body {\\n  margin: 0;\\n  font-family: sans-serif;\\n}\\n"
-    CodeLanguage.MARKDOWN -> "# $fileName\\n\\n"
-    CodeLanguage.BASH -> "#!/usr/bin/env bash\\necho \\\"Hello from Koto Studio!\\\"\\n"
-    else -> ""
 }
 
 private fun loadTreeRecursive(dir: File, rootDir: File): List<FileNode> {

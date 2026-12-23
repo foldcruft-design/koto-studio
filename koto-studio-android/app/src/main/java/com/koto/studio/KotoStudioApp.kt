@@ -6,6 +6,8 @@ import com.koto.studio.data.local.SettingsDataStore
 import com.koto.studio.data.repository.FileHistoryRepositoryImpl
 import com.koto.studio.data.repository.ProjectRepositoryImpl
 import com.koto.studio.data.repository.SettingsRepositoryImpl
+import com.koto.studio.filesystem.StandaloneFilesManager
+import com.koto.studio.filesystem.TrashManager
 import com.koto.studio.packages.PackageManagerController
 import com.koto.studio.projects.ProjectManager
 import com.koto.studio.python.PythonRuntimeManager
@@ -24,6 +26,10 @@ class KotoStudioApp : Application() {
     lateinit var settingsRepository: SettingsRepositoryImpl
         private set
     lateinit var projectManager: ProjectManager
+        private set
+    lateinit var trashManager: TrashManager
+        private set
+    lateinit var standaloneFilesManager: StandaloneFilesManager
         private set
     lateinit var pythonRuntime: PythonRuntimeManager
         private set
@@ -49,6 +55,8 @@ class KotoStudioApp : Application() {
             projectRepository = projectRepository,
             historyRepository = fileHistoryRepository
         )
+        trashManager = TrashManager(this)
+        standaloneFilesManager = StandaloneFilesManager(this)
         pythonRuntime = PythonRuntimeManager(this)
         runManager = RunManager(pythonRuntime)
         packageController = PackageManagerController()

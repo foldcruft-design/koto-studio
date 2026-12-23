@@ -14,6 +14,8 @@ import com.koto.studio.data.local.SettingsDataStore
 import com.koto.studio.data.repository.FileHistoryRepositoryImpl
 import com.koto.studio.data.repository.ProjectRepositoryImpl
 import com.koto.studio.data.repository.SettingsRepositoryImpl
+import com.koto.studio.filesystem.StandaloneFilesManager
+import com.koto.studio.filesystem.TrashManager
 import com.koto.studio.packages.PackageManagerController
 import com.koto.studio.projects.ProjectManager
 import com.koto.studio.python.PythonRuntimeManager
@@ -32,6 +34,10 @@ class KotoStudioApp : Application() {
     lateinit var settingsRepository: SettingsRepositoryImpl
         private set
     lateinit var projectManager: ProjectManager
+        private set
+    lateinit var trashManager: TrashManager
+        private set
+    lateinit var standaloneFilesManager: StandaloneFilesManager
         private set
     lateinit var pythonRuntime: PythonRuntimeManager
         private set
@@ -57,6 +63,8 @@ class KotoStudioApp : Application() {
             projectRepository = projectRepository,
             historyRepository = fileHistoryRepository
         )
+        trashManager = TrashManager(this)
+        standaloneFilesManager = StandaloneFilesManager(this)
         pythonRuntime = PythonRuntimeManager(this)
         runManager = RunManager(pythonRuntime)
         packageController = PackageManagerController()
@@ -72,6 +80,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -91,15 +100,23 @@ class MainActivity : ComponentActivity() {
             val settings by app.settingsRepository.settings.collectAsState(
                 initial = com.koto.studio.domain.model.StudioSettings()
             )
-            LaunchedEffect(settings.themeMode) {
-                val style = if (settings.themeMode == AppThemeMode.LIGHT) {
+            val systemDark = isSystemInDarkTheme()
+            val effectiveMode = if (settings.themeMode == AppThemeMode.SYSTEM) {
+                if (systemDark) AppThemeMode.DARK else AppThemeMode.LIGHT
+            } else settings.themeMode
+            LaunchedEffect(effectiveMode) {
+                val style = if (effectiveMode == AppThemeMode.LIGHT) {
                     SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 } else {
                     SystemBarStyle.dark(Color.TRANSPARENT)
                 }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            KotoStudioTheme(themeMode = settings.themeMode) {
+            KotoStudioTheme(
+                themeMode = effectiveMode,
+                accentColor = settings.accentColor,
+                uiDensity = settings.uiDensity
+            ) {
                 KotoNavHost(app = app, settings = settings)
             }
         }
@@ -415,10 +432,34 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class AppThemeMode(val displayName: String, val description: String) {
-    DARK("Koto Graphite", "Фирменная графитовая тема (#111318) со спокойным синим акцентом"),
+    DARK("Koto Graphite", "Фирменная графитовая тема (#111318) со спокойным акцентом"),
     AMOLED("Koto AMOLED", "Глубокий чёрный (#000000) для OLED-экранов"),
     LIGHT("Koto Silver", "Светлая профессиональная тема для яркого освещения"),
-    NORD("Nord", "Холодные спокойные арктические оттенки")
+    NORD("Nord", "Холодные спокойные арктические оттенки"),
+    SYSTEM("Системная", "Автоматически повторяет светлую или тёмную тему Android")
+}
+
+@Serializable
+enum class AccentColorOption(val displayName: String, val hex: String, val lightHex: String) {
+    BLUE("Синий", "#79B8FF", "#0969DA"),
+    TEAL("Бирюзовый", "#56D4DD", "#0E7490"),
+    GREEN("Зелёный", "#3FB950", "#1A7F37"),
+    AMBER("Янтарный", "#E3B341", "#9A6700"),
+    SILVER("Серебряный", "#B1BAC4", "#4B5563")
+}
+
+@Serializable
+enum class UiDensityOption(val displayName: String, val scale: Float) {
+    COMPACT("Компактный", 0.92f),
+    STANDARD("Стандартный", 1.0f),
+    LARGE("Крупный", 1.08f)
+}
+
+@Serializable
+enum class TerminalColorScheme(val displayName: String) {
+    GRAPHITE("Графитовая"),
+    HIGH_CONTRAST("Контрастная"),
+    LIGHT("Светлая")
 }
 
 @Serializable
@@ -438,30 +479,44 @@ enum class EditorFontFamily(val displayName: String) {
 @Serializable
 data class StudioSettings(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val accentColor: AccentColorOption = AccentColorOption.BLUE,
+    val uiDensity: UiDensityOption = UiDensityOption.STANDARD,
+    val animationsEnabled: Boolean = true,
     val fontSizeSp: Int = 14,
     val fontFamily: EditorFontFamily = EditorFontFamily.JETBRAINS_MONO,
     val colorScheme: SyntaxColorScheme = SyntaxColorScheme.KOTO_GRAPHITE,
+    val pinchZoomEnabled: Boolean = true,
     val tabSize: Int = 4,
     val autoIndent: Boolean = true,
     val autoSave: Boolean = true,
+    val autoSaveIntervalSec: Int = 5,
     val wordWrap: Boolean = false,
     val showLineNumbers: Boolean = true,
+    val syntaxHighlightingEnabled: Boolean = true,
     val highlightCurrentLine: Boolean = true,
+    val autocompleteEnabled: Boolean = true,
     val autoClosePairs: Boolean = true,
     val restoreTabsOnLaunch: Boolean = true,
     val showIndentGuides: Boolean = true,
-    val showKeyboardToolbar: Boolean = true,
+    val showKeyboardToolbar: Boolean = false,
+    val pinKeyboardToolbar: Boolean = false,
     val keyboardSymbolsOrder: String = DEFAULT_KEYBOARD_SYMBOLS,
     val terminalFontSizeSp: Int = 12,
+    val terminalColorScheme: TerminalColorScheme = TerminalColorScheme.GRAPHITE,
+    val terminalAutoScroll: Boolean = true,
+    val terminalClearBeforeRun: Boolean = false,
+    val terminalKeepHistory: Boolean = true,
     val terminalAutoOpenOnRun: Boolean = true,
     val autoCollapseConsoleOnIme: Boolean = true,
     val autoCloseDrawerOnSelect: Boolean = true,
     val saveBeforeRun: Boolean = true,
+    val defaultRunArgs: String = "",
+    val defaultWorkingDir: String = "",
     val highRefreshRateMode: Boolean = true,
     val largeFileThresholdKb: Int = 512
 ) {
     companion object {
-        const val DEFAULT_KEYBOARD_SYMBOLS = "Tab,←,→,(,),{,},[,],:,;,\\\",',_,=,/,-,+"
+        const val DEFAULT_KEYBOARD_SYMBOLS = "Tab,Undo,Redo,←,→,⌫,(,),{,},[,],:,\\\",',_,#"
     }
 }
 """,
@@ -620,10 +675,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.koto.studio.domain.model.AccentColorOption
 import com.koto.studio.domain.model.AppThemeMode
 import com.koto.studio.domain.model.EditorFontFamily
 import com.koto.studio.domain.model.StudioSettings
 import com.koto.studio.domain.model.SyntaxColorScheme
+import com.koto.studio.domain.model.TerminalColorScheme
+import com.koto.studio.domain.model.UiDensityOption
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -634,25 +692,39 @@ private val Context.kotoSettingsDataStore: DataStore<Preferences> by preferences
 class SettingsDataStore(private val context: Context) {
     private object Keys {
         val THEME = stringPreferencesKey("theme_mode")
+        val ACCENT = stringPreferencesKey("accent_color")
+        val UI_DENSITY = stringPreferencesKey("ui_density")
+        val ANIMATIONS = booleanPreferencesKey("animations_enabled")
         val FONT_SIZE = intPreferencesKey("font_size_sp")
         val FONT_FAMILY = stringPreferencesKey("font_family")
         val COLOR_SCHEME = stringPreferencesKey("color_scheme")
+        val PINCH_ZOOM = booleanPreferencesKey("pinch_zoom_enabled")
         val TAB_SIZE = intPreferencesKey("tab_size")
         val AUTO_INDENT = booleanPreferencesKey("auto_indent")
         val AUTO_SAVE = booleanPreferencesKey("auto_save")
+        val AUTO_SAVE_SEC = intPreferencesKey("auto_save_interval_sec")
         val WORD_WRAP = booleanPreferencesKey("word_wrap")
         val LINE_NUMBERS = booleanPreferencesKey("show_line_numbers")
+        val SYNTAX_HL = booleanPreferencesKey("syntax_highlighting_enabled")
         val HIGHLIGHT_LINE = booleanPreferencesKey("highlight_current_line")
+        val AUTOCOMPLETE = booleanPreferencesKey("autocomplete_enabled")
         val AUTO_CLOSE_PAIRS = booleanPreferencesKey("auto_close_pairs")
         val RESTORE_TABS = booleanPreferencesKey("restore_tabs")
         val INDENT_GUIDES = booleanPreferencesKey("show_indent_guides")
         val SHOW_KB_BAR = booleanPreferencesKey("show_keyboard_toolbar")
+        val PIN_KB_BAR = booleanPreferencesKey("pin_keyboard_toolbar")
         val KB_SYMBOLS = stringPreferencesKey("keyboard_symbols_order")
         val TERM_FONT = intPreferencesKey("terminal_font_size_sp")
+        val TERM_SCHEME = stringPreferencesKey("terminal_color_scheme")
+        val TERM_AUTO_SCROLL = booleanPreferencesKey("terminal_auto_scroll")
+        val TERM_CLEAR_ON_RUN = booleanPreferencesKey("terminal_clear_before_run")
+        val TERM_KEEP_HISTORY = booleanPreferencesKey("terminal_keep_history")
         val TERM_AUTO_OPEN = booleanPreferencesKey("terminal_auto_open_on_run")
         val AUTO_COLLAPSE_IME = booleanPreferencesKey("auto_collapse_console_on_ime")
         val AUTO_CLOSE_DRAWER = booleanPreferencesKey("auto_close_drawer_on_select")
         val SAVE_BEFORE_RUN = booleanPreferencesKey("save_before_run")
+        val DEFAULT_RUN_ARGS = stringPreferencesKey("default_run_args")
+        val DEFAULT_WORK_DIR = stringPreferencesKey("default_working_dir")
         val HIGH_REFRESH = booleanPreferencesKey("high_refresh_rate_mode")
         val LARGE_THRESHOLD_KB = intPreferencesKey("large_file_threshold_kb")
     }
@@ -661,28 +733,45 @@ class SettingsDataStore(private val context: Context) {
         StudioSettings(
             themeMode = prefs[Keys.THEME]?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
                 ?: AppThemeMode.DARK,
+            accentColor = prefs[Keys.ACCENT]?.let { runCatching { AccentColorOption.valueOf(it) }.getOrNull() }
+                ?: AccentColorOption.BLUE,
+            uiDensity = prefs[Keys.UI_DENSITY]?.let { runCatching { UiDensityOption.valueOf(it) }.getOrNull() }
+                ?: UiDensityOption.STANDARD,
+            animationsEnabled = prefs[Keys.ANIMATIONS] ?: true,
             fontSizeSp = (prefs[Keys.FONT_SIZE] ?: 14).coerceIn(10, 28),
             fontFamily = prefs[Keys.FONT_FAMILY]?.let { runCatching { EditorFontFamily.valueOf(it) }.getOrNull() }
                 ?: EditorFontFamily.JETBRAINS_MONO,
             colorScheme = prefs[Keys.COLOR_SCHEME]?.let { runCatching { SyntaxColorScheme.valueOf(it) }.getOrNull() }
                 ?: SyntaxColorScheme.KOTO_GRAPHITE,
+            pinchZoomEnabled = prefs[Keys.PINCH_ZOOM] ?: true,
             tabSize = (prefs[Keys.TAB_SIZE] ?: 4).coerceIn(2, 8),
             autoIndent = prefs[Keys.AUTO_INDENT] ?: true,
             autoSave = prefs[Keys.AUTO_SAVE] ?: true,
+            autoSaveIntervalSec = (prefs[Keys.AUTO_SAVE_SEC] ?: 5).coerceIn(1, 60),
             wordWrap = prefs[Keys.WORD_WRAP] ?: false,
             showLineNumbers = prefs[Keys.LINE_NUMBERS] ?: true,
+            syntaxHighlightingEnabled = prefs[Keys.SYNTAX_HL] ?: true,
             highlightCurrentLine = prefs[Keys.HIGHLIGHT_LINE] ?: true,
+            autocompleteEnabled = prefs[Keys.AUTOCOMPLETE] ?: true,
             autoClosePairs = prefs[Keys.AUTO_CLOSE_PAIRS] ?: true,
             restoreTabsOnLaunch = prefs[Keys.RESTORE_TABS] ?: true,
             showIndentGuides = prefs[Keys.INDENT_GUIDES] ?: true,
-            showKeyboardToolbar = prefs[Keys.SHOW_KB_BAR] ?: true,
+            showKeyboardToolbar = prefs[Keys.SHOW_KB_BAR] ?: false,
+            pinKeyboardToolbar = prefs[Keys.PIN_KB_BAR] ?: false,
             keyboardSymbolsOrder = prefs[Keys.KB_SYMBOLS]?.takeIf { it.isNotBlank() }
                 ?: StudioSettings.DEFAULT_KEYBOARD_SYMBOLS,
             terminalFontSizeSp = (prefs[Keys.TERM_FONT] ?: 12).coerceIn(9, 20),
+            terminalColorScheme = prefs[Keys.TERM_SCHEME]?.let { runCatching { TerminalColorScheme.valueOf(it) }.getOrNull() }
+                ?: TerminalColorScheme.GRAPHITE,
+            terminalAutoScroll = prefs[Keys.TERM_AUTO_SCROLL] ?: true,
+            terminalClearBeforeRun = prefs[Keys.TERM_CLEAR_ON_RUN] ?: false,
+            terminalKeepHistory = prefs[Keys.TERM_KEEP_HISTORY] ?: true,
             terminalAutoOpenOnRun = prefs[Keys.TERM_AUTO_OPEN] ?: true,
             autoCollapseConsoleOnIme = prefs[Keys.AUTO_COLLAPSE_IME] ?: true,
             autoCloseDrawerOnSelect = prefs[Keys.AUTO_CLOSE_DRAWER] ?: true,
             saveBeforeRun = prefs[Keys.SAVE_BEFORE_RUN] ?: true,
+            defaultRunArgs = prefs[Keys.DEFAULT_RUN_ARGS].orEmpty(),
+            defaultWorkingDir = prefs[Keys.DEFAULT_WORK_DIR].orEmpty(),
             highRefreshRateMode = prefs[Keys.HIGH_REFRESH] ?: true,
             largeFileThresholdKb = (prefs[Keys.LARGE_THRESHOLD_KB] ?: 512).coerceIn(128, 4096)
         )
@@ -691,25 +780,39 @@ class SettingsDataStore(private val context: Context) {
     suspend fun save(settings: StudioSettings) {
         context.kotoSettingsDataStore.edit { prefs ->
             prefs[Keys.THEME] = settings.themeMode.name
+            prefs[Keys.ACCENT] = settings.accentColor.name
+            prefs[Keys.UI_DENSITY] = settings.uiDensity.name
+            prefs[Keys.ANIMATIONS] = settings.animationsEnabled
             prefs[Keys.FONT_SIZE] = settings.fontSizeSp.coerceIn(10, 28)
             prefs[Keys.FONT_FAMILY] = settings.fontFamily.name
             prefs[Keys.COLOR_SCHEME] = settings.colorScheme.name
+            prefs[Keys.PINCH_ZOOM] = settings.pinchZoomEnabled
             prefs[Keys.TAB_SIZE] = settings.tabSize.coerceIn(2, 8)
             prefs[Keys.AUTO_INDENT] = settings.autoIndent
             prefs[Keys.AUTO_SAVE] = settings.autoSave
+            prefs[Keys.AUTO_SAVE_SEC] = settings.autoSaveIntervalSec.coerceIn(1, 60)
             prefs[Keys.WORD_WRAP] = settings.wordWrap
             prefs[Keys.LINE_NUMBERS] = settings.showLineNumbers
+            prefs[Keys.SYNTAX_HL] = settings.syntaxHighlightingEnabled
             prefs[Keys.HIGHLIGHT_LINE] = settings.highlightCurrentLine
+            prefs[Keys.AUTOCOMPLETE] = settings.autocompleteEnabled
             prefs[Keys.AUTO_CLOSE_PAIRS] = settings.autoClosePairs
             prefs[Keys.RESTORE_TABS] = settings.restoreTabsOnLaunch
             prefs[Keys.INDENT_GUIDES] = settings.showIndentGuides
             prefs[Keys.SHOW_KB_BAR] = settings.showKeyboardToolbar
+            prefs[Keys.PIN_KB_BAR] = settings.pinKeyboardToolbar
             prefs[Keys.KB_SYMBOLS] = settings.keyboardSymbolsOrder
             prefs[Keys.TERM_FONT] = settings.terminalFontSizeSp.coerceIn(9, 20)
+            prefs[Keys.TERM_SCHEME] = settings.terminalColorScheme.name
+            prefs[Keys.TERM_AUTO_SCROLL] = settings.terminalAutoScroll
+            prefs[Keys.TERM_CLEAR_ON_RUN] = settings.terminalClearBeforeRun
+            prefs[Keys.TERM_KEEP_HISTORY] = settings.terminalKeepHistory
             prefs[Keys.TERM_AUTO_OPEN] = settings.terminalAutoOpenOnRun
             prefs[Keys.AUTO_COLLAPSE_IME] = settings.autoCollapseConsoleOnIme
             prefs[Keys.AUTO_CLOSE_DRAWER] = settings.autoCloseDrawerOnSelect
             prefs[Keys.SAVE_BEFORE_RUN] = settings.saveBeforeRun
+            prefs[Keys.DEFAULT_RUN_ARGS] = settings.defaultRunArgs
+            prefs[Keys.DEFAULT_WORK_DIR] = settings.defaultWorkingDir
             prefs[Keys.HIGH_REFRESH] = settings.highRefreshRateMode
             prefs[Keys.LARGE_THRESHOLD_KB] = settings.largeFileThresholdKb.coerceIn(128, 4096)
         }
@@ -1267,6 +1370,7 @@ class EditorTabManager(private val maxLargeTabs: Int = PerformanceGuard.MAX_OPEN
 
 import android.graphics.Color
 import android.graphics.Typeface
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -1274,6 +1378,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.koto.studio.domain.model.AccentColorOption
 import com.koto.studio.domain.model.AppThemeMode
 import com.koto.studio.domain.model.CodeLanguage
 import com.koto.studio.domain.model.EditorFontFamily
@@ -1290,9 +1395,9 @@ import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 
 /**
- * Production AndroidView wrapper around Rosemoe Sora Editor 0.23.6 (Canvas-based)
- * with bundled offline TextMate grammars/themes, live callback forwarding via
- * rememberUpdatedState (prevents tab-switch corruption), and cursor persistence.
+ * Production AndroidView wrapper around Rosemoe Sora Editor 0.23.6.
+ * Fixes stale Compose text resets so Backspace, Delete, Selection, Undo/Redo,
+ * and cursor movement work natively without interruption.
  */
 @Composable
 fun SoraCodeEditorHost(
@@ -1307,12 +1412,20 @@ fun SoraCodeEditorHost(
     onCursorChanged: (String, Int, Int) -> Unit = { _, _, _ -> },
     onEditorReady: (CodeEditor) -> Unit = {}
 ) {
+    val systemDark = isSystemInDarkTheme()
+    val effectiveMode = if (settings.themeMode == AppThemeMode.SYSTEM) {
+        if (systemDark) AppThemeMode.DARK else AppThemeMode.LIGHT
+    } else settings.themeMode
+
     val currentFileKey by rememberUpdatedState(fileKey)
     val currentOnTextChanged by rememberUpdatedState(onTextChanged)
     val currentOnCursorChanged by rememberUpdatedState(onCursorChanged)
+
     val lastBoundKey = remember { arrayOf("") }
-    val lastBoundLanguage = remember { arrayOf<CodeLanguage?>(null) }
-    val lastBoundTheme = remember { arrayOf("") }
+    val lastEmittedText = remember { arrayOf("") }
+    val lastLangSignature = remember { arrayOf("") }
+    val lastThemeSignature = remember { arrayOf("") }
+    val lastEditorOptsSignature = remember { arrayOf("") }
     val ignoreChange = remember { booleanArrayOf(false) }
 
     AndroidView(
@@ -1321,9 +1434,18 @@ fun SoraCodeEditorHost(
             TextMateManager.ensureInitialized(context)
             CodeEditor(context).apply {
                 typefaceText = resolveTypeface(settings.fontFamily)
+                setTextSize(settings.fontSizeSp.toFloat())
+                setWordwrap(settings.wordWrap)
+                setLineNumberEnabled(settings.showLineNumbers)
+                setTabWidth(settings.tabSize.coerceIn(2, 8))
+                setScalable(settings.pinchZoomEnabled)
+                setHighlightCurrentLine(settings.highlightCurrentLine)
+                setBlockLineEnabled(settings.showIndentGuides)
                 subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
                     if (!ignoreChange[0]) {
-                        currentOnTextChanged(currentFileKey, this.text.toString())
+                        val updated = this.text.toString()
+                        lastEmittedText[0] = updated
+                        currentOnTextChanged(currentFileKey, updated)
                     }
                 }
                 subscribeEvent(SelectionChangeEvent::class.java) { _, _ ->
@@ -1333,36 +1455,50 @@ fun SoraCodeEditorHost(
                         currentOnCursorChanged(currentFileKey, line, col)
                     }
                 }
-                applyKotoTheme(settings.themeMode, settings.colorScheme, settings.highlightCurrentLine)
+                applyKotoTheme(effectiveMode, settings.accentColor, settings.colorScheme, settings.highlightCurrentLine)
                 onEditorReady(this)
             }
         },
         update = { editor ->
-            editor.typefaceText = resolveTypeface(settings.fontFamily)
-            editor.setTextSize(settings.fontSizeSp.toFloat())
-            editor.setWordwrap(settings.wordWrap)
-
-            val themeSignature = "${settings.themeMode.name}:${settings.colorScheme.name}:${settings.highlightCurrentLine}"
-            if (lastBoundTheme[0] != themeSignature) {
-                editor.applyKotoTheme(settings.themeMode, settings.colorScheme, settings.highlightCurrentLine)
-                lastBoundTheme[0] = themeSignature
+            // Apply editor options only when changed (prevents layout thrashing on every keystroke)
+            val optsSig = "${settings.fontFamily.name}:${settings.fontSizeSp}:${settings.wordWrap}:${settings.showLineNumbers}:${settings.tabSize}:${settings.pinchZoomEnabled}:${settings.highlightCurrentLine}:${settings.showIndentGuides}"
+            if (lastEditorOptsSignature[0] != optsSig) {
+                editor.typefaceText = resolveTypeface(settings.fontFamily)
+                editor.setTextSize(settings.fontSizeSp.toFloat())
+                editor.setWordwrap(settings.wordWrap)
+                editor.setLineNumberEnabled(settings.showLineNumbers)
+                editor.setTabWidth(settings.tabSize.coerceIn(2, 8))
+                editor.setScalable(settings.pinchZoomEnabled)
+                editor.setHighlightCurrentLine(settings.highlightCurrentLine)
+                editor.setBlockLineEnabled(settings.showIndentGuides)
+                lastEditorOptsSignature[0] = optsSig
             }
 
-            if (lastBoundLanguage[0] != language) {
+            val themeSignature = "${effectiveMode.name}:${settings.accentColor.name}:${settings.colorScheme.name}:${settings.highlightCurrentLine}:${TextMateManager.isReady}"
+            if (lastThemeSignature[0] != themeSignature) {
+                editor.applyKotoTheme(effectiveMode, settings.accentColor, settings.colorScheme, settings.highlightCurrentLine)
+                lastThemeSignature[0] = themeSignature
+            }
+
+            val langSignature = "${language.name}:${settings.syntaxHighlightingEnabled}:${settings.autocompleteEnabled}:${TextMateManager.isReady}"
+            if (lastLangSignature[0] != langSignature) {
                 val scope = TextMateManager.scopeForLanguage(language)
                 val languageInstance = when {
+                    !settings.syntaxHighlightingEnabled -> EmptyLanguage()
                     language == CodeLanguage.JAVA -> JavaLanguage()
                     scope != null && TextMateManager.isReady ->
-                        runCatching { TextMateLanguage.create(scope, true) }.getOrElse { EmptyLanguage() }
+                        runCatching { TextMateLanguage.create(scope, settings.autocompleteEnabled) }
+                            .getOrElse { EmptyLanguage() }
                     else -> EmptyLanguage()
                 }
                 editor.setEditorLanguage(languageInstance)
-                lastBoundLanguage[0] = language
+                lastLangSignature[0] = langSignature
             }
 
             if (lastBoundKey[0] != fileKey) {
                 ignoreChange[0] = true
                 editor.setText(text)
+                lastEmittedText[0] = text
                 val lineCount = editor.text.lineCount.coerceAtLeast(1)
                 val targetLine = (initialCursorLine - 1).coerceIn(0, lineCount - 1)
                 val maxCol = editor.text.getColumnCount(targetLine).coerceAtLeast(0)
@@ -1370,11 +1506,14 @@ fun SoraCodeEditorHost(
                 runCatching { editor.setSelection(targetLine, targetCol) }
                 ignoreChange[0] = false
                 lastBoundKey[0] = fileKey
-            } else if (editor.text.toString() != text) {
+            } else if (text != lastEmittedText[0] && editor.text.toString() != text) {
+                // Only sync external programmatic changes (Find/Replace, Comment Toggle, Indent).
+                // Never overwrite editor buffer with stale echo frames from typing/backspace!
                 val prevLine = editor.cursor.leftLine
                 val prevCol = editor.cursor.leftColumn
                 ignoreChange[0] = true
                 editor.setText(text)
+                lastEmittedText[0] = text
                 val lineCount = editor.text.lineCount.coerceAtLeast(1)
                 val safeLine = prevLine.coerceIn(0, lineCount - 1)
                 val maxCol = editor.text.getColumnCount(safeLine).coerceAtLeast(0)
@@ -1399,6 +1538,7 @@ private fun resolveTypeface(family: EditorFontFamily): Typeface = when (family) 
 
 private fun CodeEditor.applyKotoTheme(
     themeMode: AppThemeMode,
+    accentOption: AccentColorOption,
     colorSchemePref: SyntaxColorScheme,
     highlightCurrentLine: Boolean
 ) {
@@ -1409,17 +1549,19 @@ private fun CodeEditor.applyKotoTheme(
         }
     }
     val scheme = colorScheme
+    val accentHex = if (themeMode == AppThemeMode.LIGHT) accentOption.lightHex else accentOption.hex
+    val accentColor = Color.parseColor(accentHex)
     when (themeMode) {
-        AppThemeMode.DARK -> {
+        AppThemeMode.DARK, AppThemeMode.SYSTEM -> {
             scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#111318"))
             scheme.setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, Color.parseColor("#111318"))
             scheme.setColor(EditorColorScheme.LINE_NUMBER, Color.parseColor("#5E6B7D"))
             scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#E6EDF3"))
             scheme.setColor(
                 EditorColorScheme.CURRENT_LINE,
-                if (highlightCurrentLine) Color.parseColor("#191D24") else Color.TRANSPARENT
+                if (highlightCurrentLine) Color.parseColor("#1A2029") else Color.TRANSPARENT
             )
-            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#79B8FF"))
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, accentColor)
         }
         AppThemeMode.AMOLED -> {
             scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#000000"))
@@ -1428,9 +1570,9 @@ private fun CodeEditor.applyKotoTheme(
             scheme.setColor(EditorColorScheme.TEXT_NORMAL, Color.parseColor("#F1F1F1"))
             scheme.setColor(
                 EditorColorScheme.CURRENT_LINE,
-                if (highlightCurrentLine) Color.parseColor("#101114") else Color.TRANSPARENT
+                if (highlightCurrentLine) Color.parseColor("#101318") else Color.TRANSPARENT
             )
-            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#79B8FF"))
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, accentColor)
         }
         AppThemeMode.LIGHT -> {
             scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#F8FAFC"))
@@ -1441,7 +1583,7 @@ private fun CodeEditor.applyKotoTheme(
                 EditorColorScheme.CURRENT_LINE,
                 if (highlightCurrentLine) Color.parseColor("#EEF2F7") else Color.TRANSPARENT
             )
-            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#0969DA"))
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, accentColor)
         }
         AppThemeMode.NORD -> {
             scheme.setColor(EditorColorScheme.WHOLE_BACKGROUND, Color.parseColor("#2E3440"))
@@ -1452,7 +1594,7 @@ private fun CodeEditor.applyKotoTheme(
                 EditorColorScheme.CURRENT_LINE,
                 if (highlightCurrentLine) Color.parseColor("#3B4252") else Color.TRANSPARENT
             )
-            scheme.setColor(EditorColorScheme.SELECTION_INSERT, Color.parseColor("#88C0D0"))
+            scheme.setColor(EditorColorScheme.SELECTION_INSERT, accentColor)
         }
     }
 }

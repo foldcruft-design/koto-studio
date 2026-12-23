@@ -163,9 +163,14 @@ fun CreateQuickFileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Новый файл") },
+        title = { Text("Новый пустой файл") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Создаётся абсолютно пустой файл (0 байт) без шаблона и комментариев.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 ExposedDropdownMenuBox(
                     expanded = langExpanded,
                     onExpandedChange = { langExpanded = it }
@@ -174,7 +179,7 @@ fun CreateQuickFileDialog(
                         value = selectedLang.displayName,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Язык") },
+                        label = { Text("Язык / расширение") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = langExpanded) },
                         modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
                     )
@@ -218,12 +223,12 @@ fun CreateQuickFileDialog(
                     onExpandedChange = { projectExpanded = it }
                 ) {
                     val destLabel = existingProjects.firstOrNull { it.id == selectedProjectId }?.name
-                        ?: "Быстрая папка (новый скрипт)"
+                        ?: "Мои файлы (отдельный файл)"
                     OutlinedTextField(
                         value = destLabel,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Куда сохранить") },
+                        label = { Text("Расположение") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = projectExpanded) },
                         modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
                     )
@@ -232,7 +237,7 @@ fun CreateQuickFileDialog(
                         onDismissRequest = { projectExpanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Быстрая папка (новый скрипт)") },
+                            text = { Text("Мои файлы (отдельный файл)") },
                             onClick = {
                                 selectedProjectId = null
                                 projectExpanded = false

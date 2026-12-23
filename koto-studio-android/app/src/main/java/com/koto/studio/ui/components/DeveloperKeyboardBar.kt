@@ -3,13 +3,12 @@ package com.koto.studio.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -30,29 +29,31 @@ fun parseKeyboardSymbols(raw: String): List<String> =
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .distinct()
-        .ifEmpty { listOf("Tab", "←", "→", "(", ")", "{", "}", "[", "]", ":", ";", "\"", "'", "_", "=", "/", "-", "+") }
+        .ifEmpty { listOf("Tab", "Undo", "Redo", "←", "→", "⌫", "(", ")", "{", "}", "[", "]", ":", "\"", "'", "_", "#") }
 
 /**
- * Single-row, horizontally scrollable developer symbol toolbar positioned directly above the IME.
+ * Optional single-row developer symbol bar (OFF by default in settings).
+ * Appears only when explicitly enabled by the user.
  */
 @Composable
 fun DeveloperKeyboardBar(
     symbolsOrderRaw: String,
     tabSize: Int,
     onInsert: (String) -> Unit,
+    onBackspace: () -> Unit = {},
     onMoveCursor: (Int) -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onToggleComment: () -> Unit,
-    onIndentLine: () -> Unit,
-    onOutdentLine: () -> Unit,
-    onSave: () -> Unit,
+    onIndentLine: () -> Unit = {},
+    onOutdentLine: () -> Unit = {},
+    onSave: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val symbols = parseKeyboardSymbols(symbolsOrderRaw)
     val tabSpaces = " ".repeat(tabSize.coerceIn(2, 8))
 
-    androidx.compose.foundation.layout.Column(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
@@ -61,41 +62,26 @@ fun DeveloperKeyboardBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(40.dp)
+                .height(38.dp)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             symbols.forEach { token ->
                 when (token) {
                     "Tab" -> KeyChip(label = "Tab", accent = true) { onInsert(tabSpaces) }
+                    "Undo" -> KeyChip(label = "↶") { onUndo() }
+                    "Redo" -> KeyChip(label = "↷") { onRedo() }
                     "←" -> KeyChip(label = "←") { onMoveCursor(-1) }
                     "→" -> KeyChip(label = "→") { onMoveCursor(1) }
+                    "⌫" -> KeyChip(label = "⌫") { onBackspace() }
+                    "#" -> KeyChip(label = "#") { onToggleComment() }
                     else -> KeyChip(label = token) { onInsert(token) }
                 }
             }
-            ToolbarDivider()
-            KeyChip(label = "⇤") { onOutdentLine() }
-            KeyChip(label = "⇥") { onIndentLine() }
-            KeyChip(label = "//") { onToggleComment() }
-            ToolbarDivider()
-            KeyChip(label = "↶") { onUndo() }
-            KeyChip(label = "↷") { onRedo() }
-            KeyChip(label = "Сохр.", accent = true) { onSave() }
         }
     }
-}
-
-@Composable
-private fun ToolbarDivider() {
-    Box(
-        modifier = Modifier
-            .padding(horizontal = 2.dp)
-            .width(1.dp)
-            .height(20.dp)
-            .background(MaterialTheme.colorScheme.outline)
-    )
 }
 
 @Composable
@@ -103,11 +89,11 @@ private fun KeyChip(label: String, accent: Boolean = false, onClick: () -> Unit)
     TextButton(
         onClick = onClick,
         shape = RoundedCornerShape(6.dp),
-        modifier = Modifier.height(34.dp),
+        modifier = Modifier.height(32.dp),
         contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
         colors = ButtonDefaults.textButtonColors(
-            containerColor = if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            containerColor = if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
             contentColor = if (accent) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface
         )
@@ -115,7 +101,7 @@ private fun KeyChip(label: String, accent: Boolean = false, onClick: () -> Unit)
         Text(
             text = label,
             fontFamily = FontFamily.Monospace,
-            fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Medium,
             fontSize = 13.sp,
             maxLines = 1,
             softWrap = false

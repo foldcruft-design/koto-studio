@@ -1,5 +1,6 @@
 package com.koto.studio.ui.screens
 
+import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -133,6 +134,8 @@ fun EditorWorkspaceScreen(
     onRenameNode: (FileNode, String) -> Unit,
     onCopyNode: (FileNode, String) -> Unit,
     onMoveNode: (FileNode, String) -> Unit,
+    onDuplicateNode: (FileNode) -> Unit = {},
+    onShareNode: (FileNode) -> Unit = {},
     onDeleteNode: (FileNode) -> Unit,
     onTextChanged: (String, String) -> Unit,
     onCursorChanged: (String, Int, Int) -> Unit,
@@ -246,6 +249,21 @@ fun EditorWorkspaceScreen(
         onTextChanged(tab.id, lines.joinToString("\n"))
     }
 
+    fun deleteCurrentLine() {
+        val tab = activeTab ?: return
+        val lines = tab.content.split('\n').toMutableList()
+        if (lines.isEmpty()) return
+        val idx = (tab.cursorLine - 1).coerceIn(0, lines.lastIndex)
+        lines.removeAt(idx)
+        onTextChanged(tab.id, lines.joinToString("\n"))
+    }
+
+    fun dispatchBackspace() {
+        val editor = editorRef ?: return
+        editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+        editor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+    }
+
     val explorerContent: @Composable () -> Unit = {
         FileTreePanel(
             title = projectName,
@@ -264,6 +282,8 @@ fun EditorWorkspaceScreen(
             onRenameNode = onRenameNode,
             onCopyNode = onCopyNode,
             onMoveNode = onMoveNode,
+            onDuplicateNode = onDuplicateNode,
+            onShareNode = onShareNode,
             onDeleteNode = onDeleteNode,
             modifier = Modifier.fillMaxSize()
         )
@@ -277,7 +297,7 @@ fun EditorWorkspaceScreen(
                 .statusBarsPadding()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
         ) {
-            // 1. Compact Editor Top Toolbar (52dp)
+            // 1. Compact Editor Top Toolbar (48dp)
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
@@ -285,7 +305,7 @@ fun EditorWorkspaceScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(48.dp)
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -380,6 +400,37 @@ fun EditorWorkspaceScreen(
                             expanded = showTopOverflow,
                             onDismissRequest = { showTopOverflow = false }
                         ) {
+                            if (activeTab != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Отменить") },
+                                    onClick = { showTopOverflow = false; editorRef?.undo() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Повторить") },
+                                    onClick = { showTopOverflow = false; editorRef?.redo() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Выделить всё") },
+                                    onClick = { showTopOverflow = false; editorRef?.selectAll() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Копировать") },
+                                    onClick = { showTopOverflow = false; editorRef?.copyText() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Вырезать") },
+                                    onClick = { showTopOverflow = false; editorRef?.cutText() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Вставить") },
+                                    onClick = { showTopOverflow = false; editorRef?.pasteText() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Удалить строку") },
+                                    onClick = { showTopOverflow = false; deleteCurrentLine() }
+                                )
+                                HorizontalDivider()
+                            }
                             DropdownMenuItem(
                                 text = { Text("Палитра команд") },
                                 onClick = { showTopOverflow = false; showCommandPalette = true }
@@ -479,75 +530,78 @@ fun EditorWorkspaceScreen(
                         )
                     }
 
-                    // Maximized Code Editor Area
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        if (activeTab == null) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(24.dp),
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = "Нет открытых файлов",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "Откройте файл из проводника или создайте новый.",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(Modifier.height(14.dp))
-                                TextButton(onClick = {
-                                    if (isWideScreen) wideSidebarVisible = true
-                                    else scope.launch { drawerState.open() }
-                                }) {
-                                    Text("Открыть проводник")
+                    // Maximized Code Editor Area (hidden while console is FULLSCREEN)
+                    if (consoleSheetState != ConsoleSheetState.FULLSCREEN) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            if (activeTab == null) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "Нет открытых файлов",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = "Откройте файл из проводника или создайте новый пустой файл.",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.height(14.dp))
+                                    TextButton(onClick = {
+                                        if (isWideScreen) wideSidebarVisible = true
+                                        else scope.launch { drawerState.open() }
+                                    }) {
+                                        Text("Открыть проводник")
+                                    }
                                 }
+                            } else {
+                                SoraCodeEditorHost(
+                                    text = activeTab.content,
+                                    language = activeTab.language,
+                                    settings = settings,
+                                    fileKey = activeTab.id,
+                                    initialCursorLine = activeTab.cursorLine,
+                                    initialCursorColumn = activeTab.cursorColumn,
+                                    modifier = Modifier.fillMaxSize(),
+                                    onTextChanged = onTextChanged,
+                                    onCursorChanged = onCursorChanged,
+                                    onEditorReady = { editorRef = it }
+                                )
                             }
-                        } else {
-                            SoraCodeEditorHost(
-                                text = activeTab.content,
-                                language = activeTab.language,
-                                settings = settings,
-                                fileKey = activeTab.id,
-                                initialCursorLine = activeTab.cursorLine,
-                                initialCursorColumn = activeTab.cursorColumn,
-                                modifier = Modifier.fillMaxSize(),
-                                onTextChanged = onTextChanged,
-                                onCursorChanged = onCursorChanged,
-                                onEditorReady = { editorRef = it }
+                        }
+
+                        // Optional Developer Keyboard Bar (OFF by default; shown only when enabled in Settings)
+                        if (settings.showKeyboardToolbar && activeTab != null && (isImeVisible || settings.pinKeyboardToolbar)) {
+                            DeveloperKeyboardBar(
+                                symbolsOrderRaw = settings.keyboardSymbolsOrder,
+                                tabSize = settings.tabSize,
+                                onInsert = { s -> editorRef?.insertText(s, s.length) },
+                                onBackspace = { dispatchBackspace() },
+                                onMoveCursor = { delta -> moveCursorBy(delta) },
+                                onUndo = { editorRef?.undo() },
+                                onRedo = { editorRef?.redo() },
+                                onToggleComment = {
+                                    val tab = activeTab
+                                    val updated = CommentToggler.toggleLines(
+                                        tab.content,
+                                        tab.cursorLine,
+                                        tab.cursorLine,
+                                        tab.language
+                                    )
+                                    onTextChanged(tab.id, updated)
+                                },
+                                onIndentLine = { indentCurrentLine(true) },
+                                onOutdentLine = { indentCurrentLine(false) },
+                                onSave = onSaveActive
                             )
                         }
                     }
 
-                    // Single-row Developer Keyboard Bar (shown when toolbar enabled & file open)
-                    if (settings.showKeyboardToolbar && activeTab != null && (isImeVisible || consoleSheetState == ConsoleSheetState.COLLAPSED)) {
-                        DeveloperKeyboardBar(
-                            symbolsOrderRaw = settings.keyboardSymbolsOrder,
-                            tabSize = settings.tabSize,
-                            onInsert = { s -> editorRef?.insertText(s, s.length) },
-                            onMoveCursor = { delta -> moveCursorBy(delta) },
-                            onUndo = { editorRef?.undo() },
-                            onRedo = { editorRef?.redo() },
-                            onToggleComment = {
-                                val tab = activeTab
-                                val updated = CommentToggler.toggleLines(
-                                    tab.content,
-                                    tab.cursorLine,
-                                    tab.cursorLine,
-                                    tab.language
-                                )
-                                onTextChanged(tab.id, updated)
-                            },
-                            onIndentLine = { indentCurrentLine(true) },
-                            onOutdentLine = { indentCurrentLine(false) },
-                            onSave = onSaveActive
-                        )
-                    }
-
-                    // 3-state draggable Console / Problems / Build Panel
+                    // Draggable Console / Output / Problems / Build Panel (COLLAPSED before Run)
                     IdeBottomPanel(
                         selectedTab = selectedBottomTab,
                         sheetState = consoleSheetState,
@@ -556,6 +610,8 @@ fun EditorWorkspaceScreen(
                         pendingPrompt = pendingPrompt,
                         diagnostics = diagnostics,
                         terminalFontSizeSp = settings.terminalFontSizeSp,
+                        terminalColorScheme = settings.terminalColorScheme,
+                        autoScroll = settings.terminalAutoScroll,
                         onSelectTab = onSelectBottomTab,
                         onSetSheetState = onSetConsoleSheetState,
                         onInputFocusChanged = { focused -> consoleInputFocused = focused },
@@ -567,11 +623,16 @@ fun EditorWorkspaceScreen(
                             if (activeTab?.relativePath == item.relativePath) {
                                 jumpToLine(item.line, item.column)
                             }
+                        },
+                        modifier = if (consoleSheetState == ConsoleSheetState.FULLSCREEN) {
+                            Modifier.weight(1f)
+                        } else {
+                            Modifier
                         }
                     )
 
-                    // Compact Status Bar & Bottom Navigation (hidden when keyboard is open)
-                    if (!isImeVisible) {
+                    // Compact Status Bar & Bottom Navigation (hidden when keyboard is open or terminal fullscreen)
+                    if (!isImeVisible && consoleSheetState != ConsoleSheetState.FULLSCREEN) {
                         StatusStrip(
                             language = activeTab?.language?.displayName ?: "—",
                             cursorText = if (activeTab != null) "${activeTab.cursorLine}:${activeTab.cursorColumn}" else "—",
@@ -596,7 +657,7 @@ fun EditorWorkspaceScreen(
                             onSearchClick = { if (activeTab != null) showFindBar = !showFindBar },
                             onTerminalClick = {
                                 if (consoleSheetState == ConsoleSheetState.COLLAPSED) {
-                                    onSelectBottomTab(BottomPanelTab.TERMINAL)
+                                    onSelectBottomTab(BottomPanelTab.OUTPUT)
                                     onSetConsoleSheetState(ConsoleSheetState.PARTIAL)
                                 } else {
                                     onSetConsoleSheetState(ConsoleSheetState.COLLAPSED)

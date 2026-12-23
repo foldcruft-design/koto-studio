@@ -161,14 +161,15 @@ def _theme(name, is_dark, bg, fg, line_hl, line_num, cursor, sel, comment, keywo
                 "editorIndentGuide.background": "#2A313C" if is_dark else "#DCE2EA",
             },
             "tokenColors": [
-                {"scope": ["comment", "comment.line", "comment.block"], "settings": {"foreground": comment, "fontStyle": "italic"}},
-                {"scope": ["keyword", "keyword.control", "storage.type", "storage.modifier"], "settings": {"foreground": keyword}},
-                {"scope": ["string", "string.quoted", "string.quoted.double", "string.quoted.single", "string.quoted.triple"], "settings": {"foreground": string}},
+                {"scope": ["comment", "comment.line", "comment.line.number-sign", "comment.line.double-slash", "comment.line.double-dash", "comment.block"], "settings": {"foreground": comment, "fontStyle": "italic"}},
+                {"scope": ["keyword", "keyword.control", "storage", "storage.type", "storage.modifier"], "settings": {"foreground": keyword}},
+                {"scope": ["keyword.operator"], "settings": {"foreground": punct}},
+                {"scope": ["string", "string.quoted", "string.quoted.double", "string.quoted.single", "string.quoted.triple", "string.interpolated", "string.template"], "settings": {"foreground": string}},
                 {"scope": ["constant.numeric", "constant.language", "constant.character.escape"], "settings": {"foreground": number}},
-                {"scope": ["entity.name.function", "support.function"], "settings": {"foreground": func}},
+                {"scope": ["entity.name.function", "support.function", "meta.function-call.generic"], "settings": {"foreground": func}},
                 {"scope": ["support.type", "entity.name.type", "entity.name.class"], "settings": {"foreground": typ}},
                 {"scope": ["entity.name.tag"], "settings": {"foreground": tag}},
-                {"scope": ["entity.other.attribute-name"], "settings": {"foreground": attr}},
+                {"scope": ["entity.other.attribute-name", "variable.parameter"], "settings": {"foreground": attr}},
                 {"scope": ["punctuation"], "settings": {"foreground": punct}},
                 {"scope": ["invalid", "invalid.illegal"], "settings": {"foreground": "#F85149" if is_dark else "#CF222E"}},
             ],
@@ -295,22 +296,22 @@ def get_textmate_assets():
         f"{base}/configs/markup.json": _markup_config(),
         f"{base}/themes/koto-graphite.json": _theme(
             "koto-graphite", True, "#111318", "#E6EDF3", "#191D24", "#5E6B7D", "#79B8FF", "#263B57",
-            "#6E7B8C", "#79B8FF", "#9ED6A3", "#E6B87A",
-            "#A5D6FF", "#7CC4FA", "#F28B82", "#E6C07B", "#8B949E"
+            "#8B949E", "#79B8FF", "#7EE787", "#FFA657",
+            "#A5D6FF", "#79C0FF", "#F28B82", "#E6C07B", "#9AA5B8"
         ),
         f"{base}/themes/koto-amoled.json": _theme(
             "koto-amoled", True, "#000000", "#F1F1F1", "#101114", "#5A616C", "#79B8FF", "#1E314A",
-            "#6D7684", "#79B8FF", "#9ED6A3", "#E6B87A",
-            "#A5D6FF", "#7CC4FA", "#F28B82", "#E6C07B", "#8B949E"
+            "#8B949E", "#79B8FF", "#7EE787", "#FFA657",
+            "#A5D6FF", "#79C0FF", "#F28B82", "#E6C07B", "#9AA5B8"
         ),
         f"{base}/themes/nord.json": _theme(
             "nord", True, "#2E3440", "#ECEFF4", "#3B4252", "#616E88", "#88C0D0", "#434C5E",
-            "#7B88A1", "#81A1C1", "#A3BE8C", "#EBCB8B",
-            "#88C0D0", "#8FBCBB", "#BF616A", "#D08770", "#9AA5B8"
+            "#7B88A1", "#B48EAD", "#A3BE8C", "#D08770",
+            "#88C0D0", "#8FBCBB", "#BF616A", "#EBCB8B", "#9AA5B8"
         ),
         f"{base}/themes/koto-silver.json": _theme(
             "koto-silver", False, "#F8FAFC", "#1F2328", "#EEF2F7", "#6E7781", "#0969DA", "#CFE1FF",
-            "#6E7781", "#0550AE", "#116329", "#953800",
+            "#6E7781", "#0550AE", "#116329", "#C2410C",
             "#0969DA", "#1B7C83", "#B42318", "#953800", "#57606A"
         ),
         f"{base}/grammars/python.tmLanguage.json": _grammar(
@@ -318,12 +319,18 @@ def get_textmate_assets():
             "Python",
             _std_code_patterns(
                 r"\b(def|class|import|from|as|if|elif|else|for|while|return|try|except|finally|with|yield|lambda|pass|break|continue|raise|del|global|nonlocal|assert|async|await|match|case|and|or|not|in|is|True|False|None)\b",
-                r"\b(int|str|float|bool|list|dict|set|tuple|bytes|object|type|range|len|print|input|open|sum|min|max|enumerate|zip|map|filter|Exception|ValueError|TypeError|KeyError)\b",
+                r"\b(int|str|float|bool|list|dict|set|tuple|bytes|object|type|range|len|print|input|open|sum|min|max|enumerate|zip|map|filter|sorted|reversed|isinstance|hasattr|getattr|setattr|super|Exception|ValueError|TypeError|KeyError|RuntimeError)\b",
                 line_comment=None,
                 block_comment=False,
                 hash_comment=True,
                 triple_quotes=True,
-                extra=[{"name": "string.interpolated", "match": "\\bf[\"']"}],
+                decorator_scope="entity.other.attribute-name",
+                extra=[
+                    {"name": "string.interpolated", "begin": "[fFrRbB]\"", "end": "\"", "patterns": [{"name": "constant.character.escape", "match": "\\\\."}]},
+                    {"name": "string.interpolated", "begin": "[fFrRbB]'", "end": "'", "patterns": [{"name": "constant.character.escape", "match": "\\\\."}]},
+                    {"name": "keyword.operator", "match": "[+\\-*/%=<>!&|^~]+"},
+                    {"name": "entity.name.class", "match": "(?<=class\\s)[A-Za-z_][A-Za-z0-9_]*"},
+                ],
             ),
         ),
         f"{base}/grammars/kotlin.tmLanguage.json": _grammar(

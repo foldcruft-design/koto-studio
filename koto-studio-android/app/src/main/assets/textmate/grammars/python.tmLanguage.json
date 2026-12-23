@@ -39,7 +39,7 @@
       ]
     },
     {
-      "name": "entity.name.tag",
+      "name": "entity.other.attribute-name",
       "match": "@[A-Za-z_][A-Za-z0-9_]*"
     },
     {
@@ -48,7 +48,7 @@
     },
     {
       "name": "support.type",
-      "match": "\\b(int|str|float|bool|list|dict|set|tuple|bytes|object|type|range|len|print|input|open|sum|min|max|enumerate|zip|map|filter|Exception|ValueError|TypeError|KeyError)\\b"
+      "match": "\\b(int|str|float|bool|list|dict|set|tuple|bytes|object|type|range|len|print|input|open|sum|min|max|enumerate|zip|map|filter|sorted|reversed|isinstance|hasattr|getattr|setattr|super|Exception|ValueError|TypeError|KeyError|RuntimeError)\\b"
     },
     {
       "name": "entity.name.function",
@@ -60,7 +60,33 @@
     },
     {
       "name": "string.interpolated",
-      "match": "\\bf[\"']"
+      "begin": "[fFrRbB]\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.interpolated",
+      "begin": "[fFrRbB]'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "keyword.operator",
+      "match": "[+\\-*/%=<>!&|^~]+"
+    },
+    {
+      "name": "entity.name.class",
+      "match": "(?<=class\\s)[A-Za-z_][A-Za-z0-9_]*"
     }
   ]
 }

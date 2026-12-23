@@ -2,7 +2,9 @@ package com.koto.studio.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,8 @@ import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -79,15 +83,21 @@ import java.util.Locale
 fun HomeScreen(
     projects: List<ProjectRecord>,
     fileCounts: Map<String, Int> = emptyMap(),
+    trashCount: Int = 0,
+    internalFilesRoot: String = "",
     onOpenProject: (ProjectRecord) -> Unit,
+    onOpenMyFiles: () -> Unit = {},
+    onOpenTrash: () -> Unit = {},
     onCreateQuickFile: (fileName: String, language: CodeLanguage, targetProjectId: String?) -> Unit,
     onCreateProject: (String, ProjectTemplateType) -> Unit,
     onOpenFolder: () -> Unit,
     onImportZip: () -> Unit,
     onToggleFavorite: (ProjectRecord) -> Unit,
     onRenameProject: (ProjectRecord, String) -> Unit,
+    onShareProject: (ProjectRecord) -> Unit = {},
     onExportProject: (ProjectRecord) -> Unit,
     onRemoveRecent: (ProjectRecord) -> Unit,
+    onDeleteProject: (ProjectRecord) -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     var searchVisible by remember { mutableStateOf(false) }
@@ -96,6 +106,7 @@ fun HomeScreen(
     var showCreateQuickFile by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<ProjectRecord?>(null) }
     var detailsTarget by remember { mutableStateOf<ProjectRecord?>(null) }
+    var deleteTarget by remember { mutableStateOf<ProjectRecord?>(null) }
 
     val filtered = remember(projects, searchQuery) {
         val sorted = projects.sortedWith(
@@ -157,6 +168,13 @@ fun HomeScreen(
                                 contentDescription = "Поиск проектов"
                             )
                         }
+                        IconButton(onClick = onOpenTrash) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = if (trashCount > 0) "Корзина ($trashCount)" else "Корзина",
+                                tint = if (trashCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+                            )
+                        }
                         IconButton(onClick = onOpenSettings) {
                             Icon(Icons.Default.Settings, contentDescription = "Настройки")
                         }
@@ -187,7 +205,7 @@ fun HomeScreen(
                 }
             }
 
-            // Adaptive 2x2 Quick Action Grid
+            // Adaptive Quick Action Grid
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -197,15 +215,15 @@ fun HomeScreen(
                         QuickActionTile(
                             icon = Icons.AutoMirrored.Filled.NoteAdd,
                             title = "Новый файл",
-                            subtitle = "Быстрый скрипт",
+                            subtitle = "Пустой (0 байт)",
                             accent = KotoPalette.CalmBlue,
                             onClick = { showCreateQuickFile = true },
                             modifier = Modifier.weight(1f)
                         )
                         QuickActionTile(
                             icon = Icons.Default.CreateNewFolder,
-                            title = "Новый проект",
-                            subtitle = "Из шаблона",
+                            title = "Из шаблона",
+                            subtitle = "Новый проект",
                             accent = KotoPalette.RunGreen,
                             onClick = { showCreateProject = true },
                             modifier = Modifier.weight(1f)
@@ -216,21 +234,50 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         QuickActionTile(
-                            icon = Icons.Default.FolderOpen,
-                            title = "Открыть папку",
-                            subtitle = "Через SAF",
+                            icon = Icons.Default.FolderCopy,
+                            title = "Мои файлы",
+                            subtitle = if (trashCount > 0) "Корзина: $trashCount" else "Отдельные файлы",
                             accent = MaterialTheme.colorScheme.primary,
-                            onClick = onOpenFolder,
+                            onClick = onOpenMyFiles,
                             modifier = Modifier.weight(1f)
                         )
                         QuickActionTile(
-                            icon = Icons.Default.Archive,
-                            title = "Импорт ZIP",
-                            subtitle = "Распаковать проект",
-                            accent = KotoPalette.WarningAmber,
-                            onClick = onImportZip,
+                            icon = Icons.Default.FolderOpen,
+                            title = "Открыть папку",
+                            subtitle = "Через SAF",
+                            accent = KotoPalette.CalmBlue,
+                            onClick = onOpenFolder,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clickable(onClick = onImportZip),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Archive,
+                                contentDescription = null,
+                                tint = KotoPalette.WarningAmber,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Импорт ZIP-проекта",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -300,8 +347,10 @@ fun HomeScreen(
                         onToggleFavorite = { onToggleFavorite(project) },
                         onShowDetails = { detailsTarget = project },
                         onRename = { renameTarget = project },
+                        onShare = { onShareProject(project) },
                         onExport = { onExportProject(project) },
-                        onRemove = { onRemoveRecent(project) }
+                        onRemoveRecent = { onRemoveRecent(project) },
+                        onDeleteProject = { deleteTarget = project }
                     )
                 }
             }
@@ -389,6 +438,49 @@ fun HomeScreen(
             }
         )
     }
+
+    deleteTarget?.let { target ->
+        val count = fileCounts[target.id] ?: 0
+        val isInternal = internalFilesRoot.isBlank() ||
+            target.locationUri.startsWith(internalFilesRoot)
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Удалить проект «${target.name}»?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Будет затронуто файлов: $count",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = if (isInternal) {
+                            "Внутренняя папка проекта будет перемещена в корзину (.koto-trash). Вы сможете восстановить проект в разделе «Мои файлы → Корзина»."
+                        } else {
+                            "Внимание: это внешняя папка устройства. Она будет удалена напрямую без возможности восстановления из корзины Koto Studio."
+                        },
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val proj = target
+                    deleteTarget = null
+                    onDeleteProject(proj)
+                }) {
+                    Text(
+                        text = if (isInternal) "В корзину" else "Удалить",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Отмена") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -438,6 +530,7 @@ private fun QuickActionTile(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProjectCard(
     project: ProjectRecord,
@@ -447,13 +540,20 @@ private fun ProjectCard(
     onToggleFavorite: () -> Unit,
     onShowDetails: () -> Unit,
     onRename: () -> Unit,
+    onShare: () -> Unit,
     onExport: () -> Unit,
-    onRemove: () -> Unit
+    onRemoveRecent: () -> Unit,
+    onDeleteProject: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
     Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = { menuExpanded = true }
+            ),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -505,10 +605,16 @@ private fun ProjectCard(
                     DropdownMenuItem(text = { Text("Открыть") }, onClick = { menuExpanded = false; onOpen() })
                     DropdownMenuItem(text = { Text("Подробности") }, onClick = { menuExpanded = false; onShowDetails() })
                     DropdownMenuItem(text = { Text("Переименовать") }, onClick = { menuExpanded = false; onRename() })
+                    DropdownMenuItem(text = { Text("Поделиться") }, onClick = { menuExpanded = false; onShare() })
                     DropdownMenuItem(text = { Text("Экспортировать ZIP") }, onClick = { menuExpanded = false; onExport() })
+                    HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text("Убрать из недавних", color = MaterialTheme.colorScheme.error) },
-                        onClick = { menuExpanded = false; onRemove() }
+                        text = { Text("Убрать из недавних") },
+                        onClick = { menuExpanded = false; onRemoveRecent() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Удалить проект", color = MaterialTheme.colorScheme.error) },
+                        onClick = { menuExpanded = false; onDeleteProject() }
                     )
                 }
             }

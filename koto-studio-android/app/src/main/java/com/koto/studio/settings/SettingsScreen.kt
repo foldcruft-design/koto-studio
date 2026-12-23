@@ -25,13 +25,16 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
@@ -69,10 +72,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.koto.studio.domain.model.AccentColorOption
 import com.koto.studio.domain.model.AppThemeMode
 import com.koto.studio.domain.model.EditorFontFamily
 import com.koto.studio.domain.model.StudioSettings
 import com.koto.studio.domain.model.SyntaxColorScheme
+import com.koto.studio.domain.model.TerminalColorScheme
+import com.koto.studio.domain.model.UiDensityOption
 import com.koto.studio.ui.components.parseKeyboardSymbols
 import com.koto.studio.ui.theme.KotoPalette
 import kotlin.math.roundToInt
@@ -82,10 +88,15 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     settings: StudioSettings,
     pythonInfo: String = "Python 3.12 (Chaquopy 17.2)",
+    textMateError: String? = null,
+    storageSummary: String = "",
+    trashCount: Int = 0,
     hasActiveProject: Boolean = false,
     onBack: () -> Unit,
     onUpdate: ((StudioSettings) -> StudioSettings) -> Unit,
     onOpenPackages: (() -> Unit)? = null,
+    onOpenMyFiles: () -> Unit = {},
+    onOpenTrash: () -> Unit = {},
     onExportDiagnostics: () -> Unit
 ) {
     var fontExpanded by remember { mutableStateOf(false) }
@@ -177,6 +188,43 @@ fun SettingsScreen(
                     }
 
                     Spacer(Modifier.height(4.dp))
+                    Text("Акцентный цвет", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AccentColorOption.entries.forEach { option ->
+                            val swatch = Color(android.graphics.Color.parseColor(option.hex))
+                            val selected = settings.accentColor == option
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdate { it.copy(accentColor = option) } },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(swatch)
+                                    )
+                                },
+                                label = { Text(option.displayName, maxLines = 1) }
+                            )
+                        }
+                    }
+
+                    Text("Масштаб интерфейса", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        UiDensityOption.entries.forEach { density ->
+                            FilterChip(
+                                selected = settings.uiDensity == density,
+                                onClick = { onUpdate { it.copy(uiDensity = density) } },
+                                label = { Text(density.displayName, maxLines = 1) }
+                            )
+                        }
+                    }
+
+                    SwitchRow("Анимации интерфейса", settings.animationsEnabled) { v ->
+                        onUpdate { it.copy(animationsEnabled = v) }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
                     ExposedDropdownMenuBox(
                         expanded = schemeExpanded,
                         onExpandedChange = { schemeExpanded = it }
@@ -262,13 +310,30 @@ fun SettingsScreen(
                         }
                     }
 
+                    SwitchRow("Масштабирование жестом (pinch-to-zoom)", settings.pinchZoomEnabled) { v -> onUpdate { it.copy(pinchZoomEnabled = v) } }
+                    SwitchRow("Подсветка синтаксиса", settings.syntaxHighlightingEnabled) { v -> onUpdate { it.copy(syntaxHighlightingEnabled = v) } }
                     SwitchRow("Номера строк", settings.showLineNumbers) { v -> onUpdate { it.copy(showLineNumbers = v) } }
                     SwitchRow("Направляющие отступов", settings.showIndentGuides) { v -> onUpdate { it.copy(showIndentGuides = v) } }
                     SwitchRow("Подсветка текущей строки", settings.highlightCurrentLine) { v -> onUpdate { it.copy(highlightCurrentLine = v) } }
                     SwitchRow("Перенос длинных строк", settings.wordWrap) { v -> onUpdate { it.copy(wordWrap = v) } }
+                    SwitchRow("Автодополнение кода", settings.autocompleteEnabled) { v -> onUpdate { it.copy(autocompleteEnabled = v) } }
                     SwitchRow("Автоотступы", settings.autoIndent) { v -> onUpdate { it.copy(autoIndent = v) } }
                     SwitchRow("Автозакрытие скобок и кавычек", settings.autoClosePairs) { v -> onUpdate { it.copy(autoClosePairs = v) } }
                     SwitchRow("Автосохранение", settings.autoSave) { v -> onUpdate { it.copy(autoSave = v) } }
+                    if (settings.autoSave) {
+                        Column {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Интервал автосохранения", fontSize = 13.sp)
+                                Text("${settings.autoSaveIntervalSec} с", fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                            }
+                            Slider(
+                                value = settings.autoSaveIntervalSec.toFloat().coerceIn(2f, 30f),
+                                onValueChange = { v -> onUpdate { it.copy(autoSaveIntervalSec = v.roundToInt()) } },
+                                valueRange = 2f..30f,
+                                steps = 13
+                            )
+                        }
+                    }
                     SwitchRow("Восстанавливать вкладки при запуске", settings.restoreTabsOnLaunch) { v -> onUpdate { it.copy(restoreTabsOnLaunch = v) } }
                 }
             }
@@ -277,8 +342,19 @@ fun SettingsScreen(
             item {
                 val symbols = parseKeyboardSymbols(settings.keyboardSymbolsOrder)
                 SettingsSectionCard(title = "Клавиатура разработчика") {
+                    Text(
+                        text = "По умолчанию выключена, чтобы редактор занимал максимум места и не дублировал системную клавиатуру.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 16.sp
+                    )
                     SwitchRow("Показывать панель символов", settings.showKeyboardToolbar) { v ->
                         onUpdate { it.copy(showKeyboardToolbar = v) }
+                    }
+                    if (settings.showKeyboardToolbar) {
+                        SwitchRow("Закрепить панель даже без клавиатуры", settings.pinKeyboardToolbar) { v ->
+                            onUpdate { it.copy(pinKeyboardToolbar = v) }
+                        }
                     }
                     SwitchRow("Сворачивать консоль при открытии IME", settings.autoCollapseConsoleOnIme) { v ->
                         onUpdate { it.copy(autoCollapseConsoleOnIme = v) }
@@ -375,6 +451,25 @@ fun SettingsScreen(
                             steps = 7
                         )
                     }
+                    Text("Цветовая схема терминала", fontSize = 13.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TerminalColorScheme.entries.forEach { scheme ->
+                            FilterChip(
+                                selected = settings.terminalColorScheme == scheme,
+                                onClick = { onUpdate { it.copy(terminalColorScheme = scheme) } },
+                                label = { Text(scheme.displayName, maxLines = 1) }
+                            )
+                        }
+                    }
+                    SwitchRow("Автопрокрутка вывода вниз", settings.terminalAutoScroll) { v ->
+                        onUpdate { it.copy(terminalAutoScroll = v) }
+                    }
+                    SwitchRow("Очищать консоль перед запуском", settings.terminalClearBeforeRun) { v ->
+                        onUpdate { it.copy(terminalClearBeforeRun = v) }
+                    }
+                    SwitchRow("Сохранять историю вывода после остановки", settings.terminalKeepHistory) { v ->
+                        onUpdate { it.copy(terminalKeepHistory = v) }
+                    }
                     SwitchRow("Открывать консоль при запуске", settings.terminalAutoOpenOnRun) { v ->
                         onUpdate { it.copy(terminalAutoOpenOnRun = v) }
                     }
@@ -384,32 +479,44 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. Среда исполнения
+            // 5. Python и окружение
             item {
-                SettingsSectionCard(title = "Среда исполнения") {
+                SettingsSectionCard(title = "Python и окружение") {
                     Text(
                         text = pythonInfo,
                         fontSize = 13.sp,
                         fontFamily = FontFamily.Monospace,
                         color = KotoPalette.RunGreen
                     )
+                    if (textMateError != null) {
+                        Text(
+                            text = "Предупреждение подсветки: $textMateError",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = KotoPalette.WarningAmber
+                        )
+                    }
                     Text(
-                        text = "Python 3.12 исполняется локально через Chaquopy 17.2. HTML/CSS/JS запускаются во встроенном Web Preview. Компиляция Kotlin, Java, C++, Rust и Go на устройстве не встроена.",
+                        text = "Python 3.12 исполняется локально через Chaquopy 17.2. Встроенные пакеты (офлайн): requests, rich, sympy. Pure-Python библиотеки ставятся из PyPI в .koto-venv проекта. HTML/CSS/JS работают во встроенном Web Preview.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 17.sp
                     )
-                }
-            }
-
-            // 6. Библиотеки
-            item {
-                SettingsSectionCard(title = "Библиотеки Python") {
-                    Text(
-                        text = "Встроенные в APK (офлайн): requests, rich, sympy. Дополнительные pure-Python пакеты загружаются из PyPI в .koto-venv проекта.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 17.sp
+                    OutlinedTextField(
+                        value = settings.defaultRunArgs,
+                        onValueChange = { v -> onUpdate { it.copy(defaultRunArgs = v) } },
+                        singleLine = true,
+                        label = { Text("Аргументы запуска по умолчанию") },
+                        placeholder = { Text("--verbose") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = settings.defaultWorkingDir,
+                        onValueChange = { v -> onUpdate { it.copy(defaultWorkingDir = v) } },
+                        singleLine = true,
+                        label = { Text("Рабочая папка по умолчанию") },
+                        placeholder = { Text("пусто = корень проекта") },
+                        modifier = Modifier.fillMaxWidth()
                     )
                     if (hasActiveProject && onOpenPackages != null) {
                         Button(onClick = onOpenPackages, modifier = Modifier.fillMaxWidth()) {
@@ -419,10 +526,45 @@ fun SettingsScreen(
                         }
                     } else {
                         Text(
-                            text = "Откройте любой проект, чтобы управлять его библиотеками.",
+                            text = "Откройте проект, чтобы управлять его пакетами PyPI.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+
+            // 6. Файлы и проекты
+            item {
+                SettingsSectionCard(title = "Файлы и проекты") {
+                    if (storageSummary.isNotBlank()) {
+                        Text(
+                            text = storageSummary,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "Новые файлы всегда создаются пустыми (0 байт). Удалённые файлы и внутренние проекты перемещаются в корзину с возможностью восстановления. Экспорт и импорт ZIP доступны с главного экрана.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 17.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(onClick = onOpenMyFiles, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.FolderCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Мои файлы", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(onClick = onOpenTrash, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Корзина ($trashCount)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -508,4 +650,5 @@ private fun themeSwatches(mode: AppThemeMode): List<Color> = when (mode) {
     AppThemeMode.AMOLED -> listOf(KotoPalette.AmoledBg, KotoPalette.AmoledPanel, KotoPalette.CalmBlue)
     AppThemeMode.LIGHT -> listOf(KotoPalette.SilverBg, KotoPalette.SilverPanel, KotoPalette.SilverAccent)
     AppThemeMode.NORD -> listOf(KotoPalette.NordBg, KotoPalette.NordPanel, KotoPalette.NordAccent)
+    AppThemeMode.SYSTEM -> listOf(KotoPalette.GraphiteBg, KotoPalette.SilverBg, KotoPalette.CalmBlue)
 }

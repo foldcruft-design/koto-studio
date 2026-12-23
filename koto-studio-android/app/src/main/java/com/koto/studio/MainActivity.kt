@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,15 +26,23 @@ class MainActivity : ComponentActivity() {
             val settings by app.settingsRepository.settings.collectAsState(
                 initial = com.koto.studio.domain.model.StudioSettings()
             )
-            LaunchedEffect(settings.themeMode) {
-                val style = if (settings.themeMode == AppThemeMode.LIGHT) {
+            val systemDark = isSystemInDarkTheme()
+            val effectiveMode = if (settings.themeMode == AppThemeMode.SYSTEM) {
+                if (systemDark) AppThemeMode.DARK else AppThemeMode.LIGHT
+            } else settings.themeMode
+            LaunchedEffect(effectiveMode) {
+                val style = if (effectiveMode == AppThemeMode.LIGHT) {
                     SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 } else {
                     SystemBarStyle.dark(Color.TRANSPARENT)
                 }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            KotoStudioTheme(themeMode = settings.themeMode) {
+            KotoStudioTheme(
+                themeMode = effectiveMode,
+                accentColor = settings.accentColor,
+                uiDensity = settings.uiDensity
+            ) {
                 KotoNavHost(app = app, settings = settings)
             }
         }

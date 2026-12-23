@@ -1,6 +1,7 @@
 package com.koto.studio.editor
 
 import android.content.Context
+import android.util.Log
 import com.koto.studio.domain.model.AppThemeMode
 import com.koto.studio.domain.model.CodeLanguage
 import com.koto.studio.domain.model.SyntaxColorScheme
@@ -13,41 +14,74 @@ import org.eclipse.tm4e.core.registry.IThemeSource
 
 /**
  * Loads bundled offline TextMate grammars, language configs, and themes into Sora Editor 0.23.6.
+ * Loads themes and grammars in isolated blocks so one asset issue cannot disable Python highlighting.
  */
 object TextMateManager {
+    private const val TAG = "KotoTextMate"
+
     @Volatile
     private var initialized = false
+
+    @Volatile
+    var lastError: String? = null
+        private set
 
     val isReady: Boolean get() = initialized
 
     @Synchronized
     fun ensureInitialized(context: Context) {
         if (initialized) return
+        val errors = mutableListOf<String>()
+        val appAssets = context.applicationContext.assets
         runCatching {
-            val appAssets = context.applicationContext.assets
             FileProviderRegistry.getInstance().addFileProvider(AssetsFileResolver(appAssets))
-            val themeRegistry = ThemeRegistry.getInstance()
-            loadThemeAsset(themeRegistry, "koto-graphite", true)
-            loadThemeAsset(themeRegistry, "koto-amoled", true)
-            loadThemeAsset(themeRegistry, "nord", true)
-            loadThemeAsset(themeRegistry, "koto-silver", false)
-            themeRegistry.setTheme("koto-graphite")
-            GrammarRegistry.getInstance().loadGrammars("textmate/languages.json")
-            initialized = true
+        }.onFailure {
+            errors.add("FileProvider: ${it.message}")
+            Log.e(TAG, "Failed to register AssetsFileResolver", it)
         }
+
+        val themeRegistry = ThemeRegistry.getInstance()
+        listOf(
+            "koto-graphite" to true,
+            "koto-amoled" to true,
+            "nord" to true,
+            "koto-silver" to false
+        ).forEach { (name, isDark) ->
+            runCatching {
+                loadThemeAsset(themeRegistry, name, isDark)
+            }.onFailure {
+                errors.add("Theme $name: ${it.message}")
+                Log.e(TAG, "Failed to load theme $name", it)
+            }
+        }
+        runCatching { themeRegistry.setTheme("koto-graphite") }
+
+        runCatching {
+            val registry = GrammarRegistry.getInstance()
+            registry.loadGrammars("textmate/languages.json")
+            initialized = true
+        }.onFailure {
+            errors.add("Grammars: ${it.message}")
+            Log.e(TAG, "Failed to load TextMate grammars", it)
+        }
+
+        lastError = if (errors.isEmpty()) null else errors.joinToString("; ")
     }
 
     private fun loadThemeAsset(registry: ThemeRegistry, name: String, isDark: Boolean) {
         val path = "textmate/themes/$name.json"
-        val stream = FileProviderRegistry.getInstance().tryGetInputStream(path) ?: return
-        registry.loadTheme(
-            ThemeModel(
-                IThemeSource.fromInputStream(stream, path, null),
-                name
-            ).apply {
-                this.isDark = isDark
-            }
-        )
+        val stream = FileProviderRegistry.getInstance().tryGetInputStream(path)
+            ?: error("Asset not found: $path")
+        stream.use { input ->
+            registry.loadTheme(
+                ThemeModel(
+                    IThemeSource.fromInputStream(input, path, null),
+                    name
+                ).apply {
+                    this.isDark = isDark
+                }
+            )
+        }
     }
 
     fun selectTheme(themeMode: AppThemeMode, colorScheme: SyntaxColorScheme): String {
@@ -55,7 +89,10 @@ object TextMateManager {
             AppThemeMode.LIGHT -> "koto-silver"
             AppThemeMode.AMOLED -> "koto-amoled"
             AppThemeMode.NORD -> "nord"
-            AppThemeMode.DARK -> if (colorScheme == SyntaxColorScheme.NORD_SILVER) "nord" else "koto-graphite"
+            AppThemeMode.DARK, AppThemeMode.SYSTEM ->
+                if (colorScheme == SyntaxColorScheme.NORD_SILVER) "nord"
+                else if (colorScheme == SyntaxColorScheme.MINIMAL_MONO) "koto-graphite"
+                else "koto-graphite"
         }
         runCatching { ThemeRegistry.getInstance().setTheme(target) }
         return target
