@@ -12,7 +12,7 @@ import com.koto.studio.domain.model.CodeLanguage
 import com.koto.studio.domain.model.StudioSettings
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.lang.EmptyLanguage
-import io.github.rosemoe.sora.lang.java.JavaLanguage
+import io.github.rosemoe.sora.langs.java.JavaLanguage
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 
