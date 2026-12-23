@@ -510,7 +510,7 @@ fun EditorWorkspaceScreen(
                         val updated = FindReplaceEngine.replaceAll(
                             tab.content,
                             FindOptions(query = findQuery, replacement = replaceText)
-                        ).text
+                        ).first
                         onTextChanged(tab.id, updated)
                     },
                     onDismiss = { showFindBar = false }
@@ -766,7 +766,7 @@ fun EditorWorkspaceScreen(
             IdeCommand("goto", "Перейти к строке", "Быстрый переход по номеру") { showGoToLineDialog = true },
             IdeCommand("comment", "Закомментировать строку", "Переключить комментарий") {
                 activeTab?.let { tab ->
-                    val next = CommentToggler.toggleLineComment(tab.content, tab.cursorLine, tab.language)
+                    val next = CommentToggler.toggleLines(tab.content, tab.cursorLine, tab.cursorLine, tab.language)
                     onTextChanged(tab.id, next)
                 }
             },
